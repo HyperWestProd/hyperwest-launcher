@@ -122,7 +122,7 @@ function renderSide() {
     nav('modules', 'heli', 'Модули DCS') +
     `<div class="sh">Моды</div>` +
     ov.families.map((f) => `<button class="mini ${page.name === 'family' && page.id === f.id ? 'on' : ''}" data-fam="${esc(f.id)}"><div class="mi" style="background:${G[iconKey(f)]}">${I[iconKey(f)]('#fff', 15)}</div>${esc(f.name)}</button>`).join('') +
-    `<div class="foot">${nav('settings', 'gear', 'Настройки')}Лаунчер ${esc(ov.launcher_version)} · Этап 1</div>`;
+    `<div class="foot">${nav('settings', 'gear', 'Настройки')}Лаунчер ${esc(ov.launcher_version)} · Этап 2</div>`;
 }
 
 function patchBanner() {
