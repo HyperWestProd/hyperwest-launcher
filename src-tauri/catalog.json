@@ -1,0 +1,99 @@
+{
+  "modules": [
+    { "id": "OH-58D", "name": "OH-58D Kiowa Warrior", "check": "Mods\\aircraft\\OH-58D" },
+    { "id": "AH-64D", "name": "AH-64D Apache", "check": "Mods\\aircraft\\AH-64D" },
+    { "id": "Mi-24P", "name": "Mi-24P Hind", "check": "Mods\\aircraft\\Mi-24P" },
+    { "id": "ALL", "name": "Любой модуль", "check": "" }
+  ],
+  "families": [
+    { "id": "ipad",   "name": "iPad",       "icon": "ipad",  "desc": "Планшет в кабине: оружие, карта, чек-листы" },
+    { "id": "map",    "name": "Карта",      "icon": "map",   "desc": "Лёгкая карта вместо F10, монитор и VR" },
+    { "id": "hover",  "name": "Hover",      "icon": "hover", "desc": "Помощник висения" },
+    { "id": "pylons", "name": "Подвесы",    "icon": "pylon", "desc": "Новые варианты подвески: 3×M260" },
+    { "id": "fps",    "name": "FPS кабины", "icon": "fps",   "desc": "Облегчённая кабина: больше кадров в VR" },
+    { "id": "fonts",  "name": "Шрифты",     "icon": "fonts", "desc": "Тонкие шрифты на экранах и в IHADSS" }
+  ],
+  "mods": [
+    {
+      "id": "oh58d-tablet", "family": "ipad", "module": "OH-58D", "version": "13c",
+      "title": "iPad для OH-58D", "folder": "OH-58D Tablet", "touches_dcs": true,
+      "runner": { "kind": "ps1", "script": "installer\\install.ps1", "install_args": [], "uninstall_args": ["-Uninstall"], "dcs_arg": "-DcsPath", "sg_arg": "-SavedGames" },
+      "detect": {
+        "present": ["DCS:Mods\\aircraft\\OH-58D\\Cockpit\\OH58DTablet"],
+        "ok": [ { "file": "DCS:Mods\\aircraft\\OH-58D\\Cockpit\\devices.lua", "contains": "-- OH58DTablet BEGIN" } ]
+      }
+    },
+    {
+      "id": "ah64d-tablet", "family": "ipad", "module": "AH-64D", "version": "19",
+      "title": "iPad для AH-64D", "folder": "AH-64D Tablet", "touches_dcs": true,
+      "runner": { "kind": "ps1", "script": "installer\\install.ps1", "install_args": [], "uninstall_args": ["-Uninstall"], "dcs_arg": "-DcsPath", "sg_arg": "-SavedGames" },
+      "detect": {
+        "present": ["DCS:Mods\\aircraft\\AH-64D\\Cockpit\\Scripts\\AH64DTablet"],
+        "ok": [ { "file": "DCS:Mods\\aircraft\\AH-64D\\Cockpit\\Scripts\\devices.lua", "contains": "-- AH64DTablet BEGIN" } ]
+      }
+    },
+    {
+      "id": "mi24-tablet", "family": "ipad", "module": "Mi-24P", "version": "3.4",
+      "title": "iPad + HUD для Mi-24P", "folder": "DCS Mi-24 mod\\Release\\Mi-24 Tablet v3.4 + HUD", "touches_dcs": true,
+      "runner": { "kind": "ps1", "script": "installer\\install.ps1", "install_args": [], "uninstall_args": ["-Uninstall"], "dcs_arg": "-DcsPath", "sg_arg": "-SavedGames" },
+      "detect": {
+        "present": ["DCS:Mods\\aircraft\\Mi-24P\\Cockpit\\Scripts\\Mi24Tablet"],
+        "ok": [ { "file": "DCS:Mods\\aircraft\\Mi-24P\\Cockpit\\Scripts\\devices.lua", "contains": "-- Mi24Tablet BEGIN" } ]
+      }
+    },
+    {
+      "id": "litemap", "family": "map", "module": "ALL", "version": "0.22",
+      "title": "LiteMap", "folder": "LiteMap", "touches_dcs": false,
+      "runner": {
+        "kind": "copy",
+        "copies": [ { "from": "Scripts", "to": "SG:Scripts" } ],
+        "remove": [ "SG:Scripts\\Hooks\\LiteMapHook.lua", "SG:Scripts\\LiteMap", "SG:LiteMap", "SG:Config\\LiteMap.lua" ]
+      },
+      "detect": {
+        "present": ["SG:Scripts\\LiteMap"],
+        "ok": [ { "file": "SG:Scripts\\Hooks\\LiteMapHook.lua" } ]
+      }
+    },
+    {
+      "id": "hover-oh58", "family": "hover", "module": "OH-58D", "version": "1.0",
+      "title": "Hover OH-58", "folder": "Hover OH-58 by HyperWest Mods", "touches_dcs": false,
+      "runner": { "kind": "ps1", "script": "installer\\install.ps1", "install_args": [], "uninstall_args": ["-Uninstall"], "sg_arg": "-SavedGames" },
+      "detect": {
+        "present": ["SG:Scripts\\HoverOH58.lua"],
+        "ok": [ { "file": "SG:Scripts\\Export.lua", "contains": "-- HoverOH58 BEGIN" } ]
+      }
+    },
+    {
+      "id": "oh58d-rockets", "family": "pylons", "module": "OH-58D", "version": "1.0",
+      "title": "3×M260 для OH-58D", "folder": "OH-58D Rocket Mod\\OH58D_3xM260_Cluster", "touches_dcs": true,
+      "runner": { "kind": "ps1", "script": "files\\OH58D-Rockets.ps1", "install_args": ["-Action", "Install"], "uninstall_args": ["-Action", "Uninstall"], "dcs_arg": "-DcsRoot" },
+      "detect": {
+        "present": [],
+        "ok": [ { "file": "DCS:CoreMods\\aircraft\\OH-58D\\OH58D.lua", "contains": "M261_PATCH" } ]
+      }
+    },
+    {
+      "id": "oh58d-fps", "family": "fps", "module": "OH-58D", "version": "1.0",
+      "title": "FPS-кабина OH-58D", "folder": "OH-58D Cockpit FPS", "touches_dcs": true,
+      "runner": { "kind": "ps1", "script": "installer\\install.ps1", "install_args": [], "uninstall_args": ["-Uninstall"], "dcs_arg": "-DcsPath", "sg_arg": "-SavedGames" },
+      "detect": {
+        "present": ["SG:Liveries\\Cockpit_OH58D\\default\\OH58D_COCKPIT_FPS.txt"],
+        "ok": [
+          { "file": "SG:Liveries\\Cockpit_OH58D\\default\\OH58D_COCKPIT_FPS.txt" },
+          { "file": "DCS:Mods\\aircraft\\OH-58D\\Cockpit\\Shapes\\cockpit_oh58d.edm",
+            "sha256_from": "MOD:installer\\edm\\ipad_patch.json",
+            "sha256_keys": ["sha256_noreflect_only", "sha256_patched_noreflect", "sha256_ipad_noreflect_older"] }
+        ]
+      }
+    },
+    {
+      "id": "ah64d-thinfonts", "family": "fonts", "module": "AH-64D", "version": "1.0",
+      "title": "Тонкие шрифты AH-64D", "folder": "AH-64D Thin Fonts", "touches_dcs": true,
+      "runner": { "kind": "ps1", "script": "installer\\install.ps1", "install_args": [], "uninstall_args": ["-Uninstall"], "dcs_arg": "-DcsPath", "sg_arg": "-SavedGames" },
+      "detect": {
+        "present": ["DCS:Mods\\aircraft\\AH-64D\\Cockpit\\IndicationResources\\ThinFonts"],
+        "ok": [ { "file": "DCS:Mods\\aircraft\\AH-64D\\Cockpit\\Scripts\\fonts.lua", "contains": "-- AH64DThinFonts BEGIN" } ]
+      }
+    }
+  ]
+}

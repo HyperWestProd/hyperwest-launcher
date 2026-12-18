@@ -1,0 +1,67 @@
+//! Launcher settings and its log of installs (in %APPDATA%\HyperWestLauncher).
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+use std::path::PathBuf;
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+pub struct Settings {
+    #[serde(default)]
+    pub dcs_path: String,
+    #[serde(default)]
+    pub saved_games: String,
+    #[serde(default)]
+    pub mods_root: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+pub struct Installed {
+    pub version: String,
+    pub dcs_version: String,
+    pub at: u64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+pub struct State {
+    /// mod id -> what was installed and on which DCS version
+    #[serde(default)]
+    pub installed: BTreeMap<String, Installed>,
+}
+
+pub fn dir() -> PathBuf {
+    let base = std::env::var("APPDATA").unwrap_or_else(|_| ".".into());
+    let d = PathBuf::from(base).join("HyperWestLauncher");
+    let _ = std::fs::create_dir_all(&d);
+    d
+}
+
+fn load<T: for<'a> Deserialize<'a> + Default>(name: &str) -> T {
+    std::fs::read_to_string(dir().join(name))
+        .ok()
+        .and_then(|t| serde_json::from_str(&t).ok())
+        .unwrap_or_default()
+}
+
+fn save<T: Serialize>(name: &str, v: &T) -> Result<(), String> {
+    let t = serde_json::to_string_pretty(v).map_err(|e| e.to_string())?;
+    std::fs::write(dir().join(name), t).map_err(|e| e.to_string())
+}
+
+pub fn load_settings() -> Settings {
+    load("settings.json")
+}
+pub fn save_settings(s: &Settings) -> Result<(), String> {
+    save("settings.json", s)
+}
+pub fn load_state() -> State {
+    load("state.json")
+}
+pub fn save_state(s: &State) -> Result<(), String> {
+    save("state.json", s)
+}
+
+pub fn now() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0)
+}

@@ -1,0 +1,180 @@
+//! Finding DCS, Saved Games and the DCS version.
+use serde::Serialize;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+#[derive(Debug, Clone, Serialize, Default)]
+pub struct DcsEnv {
+    pub dcs_path: String,
+    pub saved_games: String,
+    pub dcs_found: bool,
+    pub sg_found: bool,
+    pub version: String,
+    /// "Steam" or "Standalone"
+    pub edition: String,
+}
+
+pub fn is_dcs_dir(p: &Path) -> bool {
+    p.join("bin").join("DCS.exe").is_file() || p.join("bin-mt").join("DCS.exe").is_file()
+}
+
+#[cfg(windows)]
+fn reg_str(root: winreg::HKEY, key: &str, name: &str) -> Option<String> {
+    let k = winreg::RegKey::predef(root).open_subkey(key).ok()?;
+    k.get_value::<String, _>(name).ok()
+}
+
+#[cfg(windows)]
+fn dcs_candidates() -> Vec<PathBuf> {
+    use winreg::enums::{HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE};
+    let mut v: Vec<PathBuf> = Vec::new();
+    for k in ["Software\\Eagle Dynamics\\DCS World", "Software\\Eagle Dynamics\\DCS World OpenBeta"] {
+        if let Some(p) = reg_str(HKEY_CURRENT_USER, k, "Path") {
+            v.push(PathBuf::from(p));
+        }
+        if let Some(p) = reg_str(HKEY_LOCAL_MACHINE, k, "Path") {
+            v.push(PathBuf::from(p));
+        }
+    }
+    // Steam libraries
+    if let Some(steam) = reg_str(HKEY_CURRENT_USER, "Software\\Valve\\Steam", "SteamPath") {
+        let steam = PathBuf::from(steam.replace('/', "\\"));
+        let mut libs = vec![steam.clone()];
+        if let Ok(vdf) = std::fs::read_to_string(steam.join("steamapps").join("libraryfolders.vdf")) {
+            for line in vdf.lines() {
+                let t = line.trim();
+                if let Some(rest) = t.strip_prefix("\"path\"") {
+                    let val = rest.trim().trim_matches('"').replace("\\\\", "\\");
+                    if !val.is_empty() {
+                        libs.push(PathBuf::from(val));
+                    }
+                }
+            }
+        }
+        for l in libs {
+            v.push(l.join("steamapps").join("common").join("DCSWorld"));
+        }
+    }
+    v
+}
+
+#[cfg(not(windows))]
+fn dcs_candidates() -> Vec<PathBuf> {
+    Vec::new()
+}
+
+pub fn find_dcs() -> Option<PathBuf> {
+    let mut c = dcs_candidates();
+    for p in [
+        "C:\\Program Files\\Eagle Dynamics\\DCS World",
+        "C:\\Program Files\\Eagle Dynamics\\DCS World OpenBeta",
+        "D:\\DCS World", "D:\\Games\\DCS World", "E:\\DCS World", "E:\\Games\\DCS World",
+        "F:\\DCS World", "F:\\Games\\DCS World", "C:\\DCS World",
+        "C:\\Program Files (x86)\\Steam\\steamapps\\common\\DCSWorld",
+    ] {
+        c.push(PathBuf::from(p));
+    }
+    c.into_iter().find(|p| is_dcs_dir(p))
+}
+
+fn expand_env(s: &str) -> String {
+    let mut out = String::new();
+    let mut rest = s;
+    while let Some(a) = rest.find('%') {
+        out.push_str(&rest[..a]);
+        let after = &rest[a + 1..];
+        if let Some(b) = after.find('%') {
+            let name = &after[..b];
+            match std::env::var(name) {
+                Ok(v) => out.push_str(&v),
+                Err(_) => {
+                    out.push('%');
+                    out.push_str(name);
+                    out.push('%');
+                }
+            }
+            rest = &after[b + 1..];
+        } else {
+            out.push_str(&rest[a..]);
+            rest = "";
+        }
+    }
+    out.push_str(rest);
+    out
+}
+
+pub fn find_saved_games() -> PathBuf {
+    #[cfg(not(windows))]
+    let base: Option<String> = None;
+    #[cfg(windows)]
+    let base = {
+        use winreg::enums::HKEY_CURRENT_USER;
+        reg_str(
+            HKEY_CURRENT_USER,
+            "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\User Shell Folders",
+            "{4C5C32FF-BB9D-43B0-B5B4-2D72E54EAAA4}",
+        )
+        .map(|s| expand_env(&s))
+    };
+    let base = PathBuf::from(base.unwrap_or_else(|| {
+        format!("{}\\Saved Games", std::env::var("USERPROFILE").unwrap_or_default())
+    }));
+    for n in ["DCS", "DCS.openbeta"] {
+        let p = base.join(n);
+        if p.is_dir() {
+            return p;
+        }
+    }
+    base.join("DCS")
+}
+
+/// Hidden console window for child processes.
+pub fn hidden(cmd: &mut Command) -> &mut Command {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+    }
+    cmd
+}
+
+pub fn dcs_version(dcs: &Path) -> (String, String) {
+    // Standalone: autoupdate.cfg is JSON with "version"
+    if let Ok(t) = std::fs::read_to_string(dcs.join("autoupdate.cfg")) {
+        if let Ok(j) = serde_json::from_str::<serde_json::Value>(&t) {
+            if let Some(v) = j.get("version").and_then(|v| v.as_str()) {
+                return (v.to_string(), "Standalone".into());
+            }
+        }
+    }
+    let edition = if dcs.to_string_lossy().to_lowercase().contains("steamapps") { "Steam" } else { "Standalone" };
+    // Steam (or no autoupdate.cfg): version of bin\DCS.exe
+    for b in ["bin", "bin-mt"] {
+        let exe = dcs.join(b).join("DCS.exe");
+        if exe.is_file() {
+            let ps = format!(
+                "(Get-Item -LiteralPath '{}').VersionInfo.ProductVersion",
+                exe.to_string_lossy().replace('\'', "''")
+            );
+            if let Ok(o) = hidden(Command::new("powershell.exe").args(["-NoProfile", "-Command", &ps])).output() {
+                let v = String::from_utf8_lossy(&o.stdout).trim().to_string();
+                if !v.is_empty() {
+                    return (v, edition.into());
+                }
+            }
+        }
+    }
+    (String::new(), edition.into())
+}
+
+pub fn dcs_running() -> bool {
+    for name in ["DCS.exe", "DCS_mt.exe"] {
+        let out = hidden(Command::new("tasklist").args(["/FI", &format!("IMAGENAME eq {name}"), "/NH"])).output();
+        if let Ok(o) = out {
+            if String::from_utf8_lossy(&o.stdout).to_lowercase().contains(&name.to_lowercase()) {
+                return true;
+            }
+        }
+    }
+    false
+}
