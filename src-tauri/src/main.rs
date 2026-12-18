@@ -4,6 +4,7 @@
 
 mod catalog;
 mod env;
+mod net;
 mod state;
 
 use catalog::{Catalog, Check, Mod, Runner};
@@ -24,7 +25,6 @@ struct AppState {
 struct Ctx {
     dcs: PathBuf,
     sg: PathBuf,
-    mods_root: PathBuf,
 }
 
 impl Ctx {
@@ -39,24 +39,16 @@ impl Ctx {
             PathBuf::from(s)
         }
     }
+    /// package folder of this mod: the installed version if it is on disk, else the catalog version
     fn mod_dir(&self, m: &Mod) -> PathBuf {
-        self.mods_root.join(&m.folder)
-    }
-}
-
-fn default_mods_root() -> String {
-    let mut c: Vec<PathBuf> = Vec::new();
-    if let Ok(exe) = std::env::current_exe() {
-        if let Some(d) = exe.parent() {
-            c.push(d.join("mods"));
-            c.push(d.to_path_buf());
+        if let Some(r) = state::load_state().installed.get(&m.id) {
+            let d = net::package_dir(&m.id, &r.version);
+            if net::is_ready(&d) {
+                return d;
+            }
         }
+        net::package_dir(&m.id, &m.version)
     }
-    c.push(PathBuf::from("D:\\Clode"));
-    c.into_iter()
-        .find(|p| p.join("OH-58D Tablet").is_dir() || p.join("LiteMap").is_dir())
-        .map(|p| p.to_string_lossy().to_string())
-        .unwrap_or_default()
 }
 
 fn effective_settings() -> state::Settings {
@@ -69,9 +61,6 @@ fn effective_settings() -> state::Settings {
     if s.saved_games.is_empty() {
         s.saved_games = env::find_saved_games().to_string_lossy().to_string();
     }
-    if s.mods_root.is_empty() {
-        s.mods_root = default_mods_root();
-    }
     s
 }
 
@@ -79,7 +68,6 @@ fn ctx_from(s: &state::Settings) -> Ctx {
     Ctx {
         dcs: PathBuf::from(&s.dcs_path),
         sg: PathBuf::from(&s.saved_games),
-        mods_root: PathBuf::from(&s.mods_root),
     }
 }
 
@@ -111,7 +99,8 @@ fn check_passes(ctx: &Ctx, m: &Mod, c: &Check) -> bool {
         let json = std::fs::read_to_string(ctx.resolve(from, m))
             .ok()
             .and_then(|t| serde_json::from_str::<serde_json::Value>(t.trim_start_matches('\u{feff}')).ok());
-        let Some(json) = json else { return false };
+        // the package is not downloaded (mod was installed by hand): cannot check the model, trust the rest
+        let Some(json) = json else { return true };
         let mut good: Vec<String> = Vec::new();
         for k in &c.sha256_keys {
             match json.get(k) {
@@ -139,11 +128,13 @@ struct ModView {
     title: String,
     version: String,
     touches_dcs: bool,
-    /// installed | broken | not_installed | no_module | no_files
+    /// installed | update | broken | not_installed | no_module | no_download
     status: String,
     installed_version: String,
     installed_dcs_version: String,
     package_dir: String,
+    changelog: String,
+    download_size: u64,
 }
 
 fn mod_view(ctx: &Ctx, cat: &Catalog, st: &state::State, m: &Mod) -> ModView {
@@ -156,14 +147,17 @@ fn mod_view(ctx: &Ctx, cat: &Catalog, st: &state::State, m: &Mod) -> ModView {
     let ok = !m.detect.ok.is_empty() && m.detect.ok.iter().all(|c| check_passes(ctx, m, c));
     let present = m.detect.present.iter().any(|p| ctx.resolve(p, m).exists());
     let pkg = ctx.mod_dir(m);
+    let newer = rec.map(|r| !r.version.is_empty() && r.version != m.version).unwrap_or(false);
     let status = if !module_ok {
         "no_module"
+    } else if ok && newer {
+        "update"
     } else if ok {
         "installed"
     } else if present || rec.is_some() {
         "broken"
-    } else if !pkg.is_dir() {
-        "no_files"
+    } else if m.download.is_none() && !net::is_ready(&pkg) {
+        "no_download"
     } else {
         "not_installed"
     };
@@ -178,7 +172,9 @@ fn mod_view(ctx: &Ctx, cat: &Catalog, st: &state::State, m: &Mod) -> ModView {
         status: status.into(),
         installed_version: rec.map(|r| r.version.clone()).unwrap_or_default(),
         installed_dcs_version: rec.map(|r| r.dcs_version.clone()).unwrap_or_default(),
-        package_dir: pkg.to_string_lossy().to_string(),
+        package_dir: if net::is_ready(&pkg) { pkg.to_string_lossy().to_string() } else { String::new() },
+        changelog: m.changelog.clone().unwrap_or_default(),
+        download_size: m.download.as_ref().map(|d| d.size).unwrap_or(0),
     }
 }
 
@@ -195,7 +191,7 @@ struct PatchInfo {
 struct Overview {
     env: env::DcsEnv,
     settings: state::Settings,
-    mods_root_found: bool,
+    catalog_error: String,
     families: Vec<catalog::Family>,
     mods: Vec<ModView>,
     patch: PatchInfo,
@@ -216,6 +212,10 @@ fn cached_version(app: &AppHandle, dcs: &Path) -> (String, String) {
 }
 
 fn build_overview(app: &AppHandle) -> Overview {
+    build_overview_with(app, String::new())
+}
+
+fn build_overview_with(app: &AppHandle, catalog_error: String) -> Overview {
     let s = effective_settings();
     let ctx = ctx_from(&s);
     let cat = catalog::load();
@@ -224,6 +224,7 @@ fn build_overview(app: &AppHandle) -> Overview {
     let (version, edition) = if dcs_found { cached_version(app, &ctx.dcs) } else { (String::new(), String::new()) };
     let mods: Vec<ModView> = cat.mods.iter().map(|m| mod_view(&ctx, &cat, &st, m)).collect();
     let broken = mods.iter().filter(|m| m.status == "broken").count();
+    let _ = &catalog_error;
     let mut from = String::new();
     for m in &mods {
         if !m.installed_dcs_version.is_empty() && m.installed_dcs_version != version {
@@ -239,7 +240,7 @@ fn build_overview(app: &AppHandle) -> Overview {
             version: version.clone(),
             edition,
         },
-        mods_root_found: ctx.mods_root.is_dir(),
+        catalog_error,
         settings: state::load_settings(),
         families: cat.families.clone(),
         mods,
@@ -262,8 +263,7 @@ fn is_param_name(a: &str) -> bool {
     a.starts_with('-') && a.len() > 1 && a[1..].chars().all(|c| c.is_ascii_alphanumeric())
 }
 
-fn run_ps1(app: &AppHandle, ctx: &Ctx, m: &Mod, script: &str, args: &[String], dcs_arg: &Option<String>, sg_arg: &Option<String>) -> Result<(), String> {
-    let dir = ctx.mod_dir(m);
+fn run_ps1(app: &AppHandle, ctx: &Ctx, m: &Mod, dir: &Path, script: &str, args: &[String], dcs_arg: &Option<String>, sg_arg: &Option<String>) -> Result<(), String> {
     let script_path = dir.join(script);
     if !script_path.is_file() {
         return Err(format!("Не найден установщик: {}", script_path.display()));
@@ -289,7 +289,7 @@ fn run_ps1(app: &AppHandle, ctx: &Ctx, m: &Mod, script: &str, args: &[String], d
     let mut child = env::hidden(
         Command::new("powershell.exe")
             .args(["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", &command])
-            .current_dir(&dir)
+            .current_dir(dir)
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped()),
@@ -338,14 +338,14 @@ fn copy_dir(app: &AppHandle, id: &str, from: &Path, to: &Path) -> Result<usize, 
     Ok(n)
 }
 
-fn run_copy(app: &AppHandle, ctx: &Ctx, m: &Mod, install: bool) -> Result<(), String> {
+fn run_copy(app: &AppHandle, ctx: &Ctx, m: &Mod, dir: &Path, install: bool) -> Result<(), String> {
     let Runner::Copy { copies, remove } = &m.runner else { unreachable!() };
     if install {
         if !ctx.sg.is_dir() {
             return Err(format!("Папка Saved Games не найдена: {}", ctx.sg.display()));
         }
         for c in copies {
-            let from = ctx.mod_dir(m).join(&c.from);
+            let from = dir.join(&c.from);
             let to = ctx.resolve(&c.to, m);
             let n = copy_dir(app, &m.id, &from, &to)?;
             log(app, &m.id, &format!("  copied {n} files -> {}", to.display()));
@@ -365,6 +365,28 @@ fn run_copy(app: &AppHandle, ctx: &Ctx, m: &Mod, install: bool) -> Result<(), St
     Ok(())
 }
 
+fn run_runner(app: &AppHandle, ctx: &Ctx, m: &Mod, dir: &Path, install: bool) -> Result<(), String> {
+    match &m.runner {
+        Runner::Ps1 { script, install_args, uninstall_args, dcs_arg, sg_arg } => {
+            let args = if install { install_args } else { uninstall_args };
+            run_ps1(app, ctx, m, dir, script, args, dcs_arg, sg_arg)
+        }
+        Runner::Copy { .. } => run_copy(app, ctx, m, dir, install),
+    }
+}
+
+fn get_package(app: &AppHandle, m: &Mod) -> Result<PathBuf, String> {
+    let dir = net::package_dir(&m.id, &m.version);
+    if !net::is_ready(&dir) {
+        log(app, &m.id, &format!("Скачиваю {} {} ...", m.title, m.version));
+    }
+    let (a, id) = (app.clone(), m.id.clone());
+    net::ensure_package(m, &move |done, total| {
+        let pct = if total > 0 { done * 100 / total } else { 0 };
+        let _ = a.emit("progress", serde_json::json!({ "mod": id, "pct": pct }));
+    })
+}
+
 fn do_action(app: &AppHandle, m: &Mod, install: bool) -> Result<(), String> {
     let s = effective_settings();
     let ctx = ctx_from(&s);
@@ -374,16 +396,27 @@ fn do_action(app: &AppHandle, m: &Mod, install: bool) -> Result<(), String> {
     if m.touches_dcs && !env::is_dcs_dir(&ctx.dcs) {
         return Err("Папка DCS не найдена. Укажи её в Настройках.".into());
     }
-    if !ctx.mod_dir(m).is_dir() {
-        return Err(format!("Нет файлов мода: {}. Проверь папку с модами в Настройках.", ctx.mod_dir(m).display()));
-    }
+    let rec = state::load_state().installed.get(&m.id).cloned();
+    let old_dir = rec.as_ref().map(|r| net::package_dir(&m.id, &r.version)).filter(|d| net::is_ready(d));
     log(app, &m.id, &format!("=== {} {} ===", if install { "Установка" } else { "Удаление" }, m.title));
-    match &m.runner {
-        Runner::Ps1 { script, install_args, uninstall_args, dcs_arg, sg_arg } => {
-            let args = if install { install_args } else { uninstall_args };
-            run_ps1(app, &ctx, m, script, args, dcs_arg, sg_arg)?
+    if install {
+        let dir = get_package(app, m)?;
+        // update: take the old version off first, so no old files stay behind
+        if let (Some(r), Some(od)) = (&rec, &old_dir) {
+            if r.version != m.version {
+                log(app, &m.id, &format!("Снимаю старую версию {} ...", r.version));
+                if let Err(e) = run_runner(app, &ctx, m, od, false) {
+                    log(app, &m.id, &format!("(старая версия снялась не полностью: {e})"));
+                }
+            }
         }
-        Runner::Copy { .. } => run_copy(app, &ctx, m, install)?,
+        run_runner(app, &ctx, m, &dir, true)?;
+    } else {
+        let dir = match old_dir {
+            Some(d) => d,
+            None => get_package(app, m)?,
+        };
+        run_runner(app, &ctx, m, &dir, false)?;
     }
     let mut st = state::load_state();
     if install {
@@ -428,6 +461,18 @@ fn get_overview(app: AppHandle) -> Overview {
 }
 
 #[tauri::command]
+async fn check_updates(app: AppHandle) -> Overview {
+    let a2 = app.clone();
+    let err = tauri::async_runtime::spawn_blocking(move || match catalog::refresh() {
+        Ok(_) => String::new(),
+        Err(e) => e,
+    })
+    .await
+    .unwrap_or_default();
+    build_overview_with(&a2, err)
+}
+
+#[tauri::command]
 fn save_settings(app: AppHandle, settings: state::Settings) -> Result<Overview, String> {
     state::save_settings(&settings)?;
     *app.state::<AppState>().version_cache.lock().unwrap() = None;
@@ -457,7 +502,9 @@ async fn reinstall_all(app: AppHandle) -> Result<Overview, String> {
             let todo: Vec<Mod> = cat
                 .mods
                 .iter()
-                .filter(|m| ov.mods.iter().any(|v| v.id == m.id && (v.status == "installed" || v.status == "broken")))
+                .filter(|m| {
+                    ov.mods.iter().any(|v| v.id == m.id && matches!(v.status.as_str(), "installed" | "broken" | "update"))
+                })
                 .cloned()
                 .collect();
             if todo.is_empty() {
@@ -493,7 +540,7 @@ fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .manage(AppState { busy: Mutex::new(false), version_cache: Mutex::new(None) })
-        .invoke_handler(tauri::generate_handler![get_overview, save_settings, run_action, reinstall_all, open_folder])
+        .invoke_handler(tauri::generate_handler![get_overview, check_updates, save_settings, run_action, reinstall_all, open_folder])
         .run(tauri::generate_context!())
         .expect("error while running the launcher");
 }

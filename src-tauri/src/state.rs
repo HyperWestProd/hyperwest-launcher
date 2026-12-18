@@ -9,8 +9,6 @@ pub struct Settings {
     pub dcs_path: String,
     #[serde(default)]
     pub saved_games: String,
-    #[serde(default)]
-    pub mods_root: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]

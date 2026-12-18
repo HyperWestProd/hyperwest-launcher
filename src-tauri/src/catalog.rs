@@ -31,11 +31,21 @@ pub struct Mod {
     pub module: String,
     pub version: String,
     pub title: String,
-    /// package folder, relative to the mods folder
-    pub folder: String,
     pub touches_dcs: bool,
+    #[serde(default)]
+    pub changelog: Option<String>,
+    /// where the zip of this version is (from the online catalog)
+    #[serde(default)]
+    pub download: Option<Download>,
     pub runner: Runner,
     pub detect: Detect,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Download {
+    pub url: String,
+    pub sha256: String,
+    pub size: u64,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -84,6 +94,35 @@ pub struct Check {
     pub sha256_keys: Vec<String>,
 }
 
-pub fn load() -> Catalog {
+pub const CATALOG_URL: &str =
+    "https://github.com/HyperWestProd/hyperwest-mods/releases/download/catalog/catalog.json";
+
+/// Built into the .exe: used only when there is no internet and no saved copy.
+pub fn builtin() -> Catalog {
     serde_json::from_str(include_str!("../catalog.json")).expect("catalog.json is broken")
+}
+
+fn cache_path() -> std::path::PathBuf {
+    crate::state::dir().join("catalog.json")
+}
+
+/// The last catalog downloaded from GitHub (saved on disk), else the built-in one.
+pub fn load() -> Catalog {
+    std::fs::read_to_string(cache_path())
+        .ok()
+        .and_then(|t| serde_json::from_str(&t).ok())
+        .unwrap_or_else(builtin)
+}
+
+/// Downloads catalog.json from GitHub and saves it. Returns an error text when offline.
+pub fn refresh() -> Result<Catalog, String> {
+    let text = crate::net::agent()
+        .get(CATALOG_URL)
+        .call()
+        .map_err(|e| format!("Нет связи с GitHub: {e}"))?
+        .into_string()
+        .map_err(|e| e.to_string())?;
+    let cat: Catalog = serde_json::from_str(&text).map_err(|e| format!("Каталог модов повреждён: {e}"))?;
+    let _ = std::fs::write(cache_path(), &text);
+    Ok(cat)
 }

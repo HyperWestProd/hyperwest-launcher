@@ -16,10 +16,11 @@ async function call(cmd, args) {
 // ------------------------------------------------------------ helpers
 const ST = {
   installed: ['ok', '● Установлен'],
+  update: ['up', '● Обновление'],
   broken: ['bad', '● Слетел'],
   not_installed: ['no', 'Не установлен'],
   no_module: ['no', 'Нет модуля'],
-  no_files: ['no', 'Нет файлов мода'],
+  no_download: ['no', 'Нет связи'],
 };
 const pill = (s) => `<span class="pill ${ST[s][0]}">${ST[s][1]}</span>`;
 const fam = (id) => ov.families.find((f) => f.id === id);
@@ -30,10 +31,11 @@ const spinner = '<span class="spin"></span>';
 
 function famState(fid) {
   const ms = modsOf(fid);
-  const inst = ms.filter((m) => m.status === 'installed');
+  const inst = ms.filter((m) => m.status === 'installed' || m.status === 'update');
+  const upd = ms.filter((m) => m.status === 'update');
   const broken = ms.filter((m) => m.status === 'broken');
   const can = ms.filter((m) => m.status === 'not_installed');
-  return { ms, inst, broken, can };
+  return { ms, inst, upd, broken, can };
 }
 
 function toast(text, bad) {
@@ -82,7 +84,18 @@ function appendLog(line) {
   l.scrollTop = l.scrollHeight;
 }
 $('logClose').onclick = () => $('logbox').classList.remove('open');
-if (T) T.event.listen('log', (e) => appendLog(e.payload.line));
+if (T) {
+  T.event.listen('log', (e) => appendLog(e.payload.line));
+  T.event.listen('progress', (e) => {
+    const l = $('log');
+    const line = `Скачивание: ${e.payload.pct}%`;
+    const lines = l.textContent.split('\n');
+    if (lines.length > 1 && lines[lines.length - 2].startsWith('Скачивание: ')) lines[lines.length - 2] = line;
+    else lines.splice(lines.length - 1, 0, line);
+    l.textContent = lines.join('\n');
+    l.scrollTop = l.scrollHeight;
+  });
+}
 
 // ------------------------------------------------------------ layout
 function renderTop() {
@@ -99,11 +112,13 @@ function renderTop() {
 
 function renderSide() {
   const brokenN = ov.mods.filter((m) => m.status === 'broken').length;
+  const updN = ov.mods.filter((m) => m.status === 'update').length;
   const nav = (name, icon, label, extra = '') =>
     `<button class="nav ${page.name === name ? 'on' : ''}" data-go="${name}">${I[icon](page.name === name ? '#EEF2F8' : '#8C97A8')}${label}${extra}</button>`;
   $('side').innerHTML =
     nav('home', 'home', 'Главная') +
     nav('mymods', 'box', 'Мои моды', brokenN ? `<span class="b">${brokenN}</span>` : '') +
+    nav('updates', 'upd', 'Обновления', updN ? `<span class="b" style="background:var(--acc)">${updN}</span>` : '') +
     nav('modules', 'heli', 'Модули DCS') +
     `<div class="sh">Моды</div>` +
     ov.families.map((f) => `<button class="mini ${page.name === 'family' && page.id === f.id ? 'on' : ''}" data-fam="${esc(f.id)}"><div class="mi" style="background:${G[iconKey(f)]}">${I[iconKey(f)]('#fff', 15)}</div>${esc(f.name)}</button>`).join('') +
@@ -115,16 +130,17 @@ function patchBanner() {
   if (!ov.env.dcs_found) {
     return `<div class="alert"><div class="ai">${I.warn('#F87171')}</div><div><div class="t">DCS не найден</div><div class="d">Укажи папку DCS World в настройках, и лаунчер увидит твои моды.</div></div><div class="sp"></div><button class="btn p" data-go="settings">Открыть настройки</button></div>`;
   }
-  if (!ov.mods_root_found) {
-    return `<div class="alert"><div class="ai">${I.warn('#F87171')}</div><div><div class="t">Не найдена папка с модами</div><div class="d">Укажи в настройках папку, где лежат файлы модов HyperWest.</div></div><div class="sp"></div><button class="btn p" data-go="settings">Открыть настройки</button></div>`;
+  let off = '';
+  if (ov.catalog_error) {
+    off = `<div class="alert info"><div class="ai" style="background:rgba(96,165,250,.18)">${I.upd('#60A5FA', 22)}</div><div><div class="t">Не удалось проверить обновления</div><div class="d">${esc(ov.catalog_error)}</div></div><div class="sp"></div><button class="btn" data-check>Повторить</button></div>`;
   }
-  if (!p.changed && !p.broken) return '';
+  if (!p.changed && !p.broken) return off;
   const title = p.changed ? `Вышел патч DCS ${esc(p.to)}${p.broken ? ' — часть модов слетела' : ''}` : 'Часть модов слетела';
   const desc = (p.changed ? `Моды ставились на ${esc(p.from)}. ` : 'Похоже, DCS обновился или прошла проверка файлов (Repair). ') +
     'Переустановка поставит все твои моды заново, с биндами.';
   const b = busy === 'all';
   return `<div class="alert"><div class="ai">${I.warn('#F87171')}</div><div><div class="t">${title}</div><div class="d">${desc}</div></div><div class="sp"></div>
-    <button class="btn p" data-reinstall ${busy ? 'disabled' : ''}>${b ? spinner : I.upd('#1C0B00')}Переустановить всё</button></div>`;
+    <button class="btn p" data-reinstall ${busy ? 'disabled' : ''}>${b ? spinner : I.upd('#1C0B00')}Переустановить всё</button></div>` + off;
 }
 
 function familyCard(f) {
@@ -133,11 +149,12 @@ function familyCard(f) {
   const ids = (arr) => esc(arr.map((m) => m.id).join(','));
   const isBusy = s.ms.some((m) => m.id === busy) || busy === 'all';
   if (s.broken.length) { st = pill('broken'); btn = `<button class="btn s" data-act="install" data-ids="${ids(s.broken)}" ${busy ? 'disabled' : ''}>${isBusy ? spinner : ''}Починить</button>`; }
+  else if (s.upd.length) { st = pill('update'); btn = `<button class="btn s p" data-act="install" data-ids="${ids(s.upd)}" ${busy ? 'disabled' : ''}>${isBusy ? spinner : ''}Обновить</button>`; }
   else if (s.inst.length) { st = pill('installed'); btn = `<button class="btn s" data-fam="${esc(f.id)}">Открыть</button>`; }
   else if (s.can.length) { st = pill('not_installed'); btn = `<button class="btn s p" data-act="install" data-ids="${ids(s.can)}" ${busy ? 'disabled' : ''}>${isBusy ? spinner : I.dl('#1C0B00')}Установить</button>`; }
-  else { st = pill(s.ms.every((m) => m.status === 'no_module') ? 'no_module' : 'no_files'); btn = `<button class="btn s" data-fam="${esc(f.id)}">Открыть</button>`; }
+  else { st = pill(s.ms.every((m) => m.status === 'no_module') ? 'no_module' : 'no_download'); btn = `<button class="btn s" data-fam="${esc(f.id)}">Открыть</button>`; }
   const chips = s.ms.map((m) => `<span class="mc" style="${m.status === 'no_module' ? 'opacity:.45' : ''}">${esc(m.module === 'ALL' ? 'все модули' : m.module)}</span>`).join('');
-  const ver = s.ms.length === 1 ? 'v' + esc(s.ms[0].version) : `${s.inst.length} из ${s.ms.filter((m) => m.status !== 'no_module').length}`;
+  const ver = s.ms.length === 1 ? (s.ms[0].status === 'update' ? `${esc(s.ms[0].installed_version)} → ${esc(s.ms[0].version)}` : 'v' + esc(s.ms[0].version)) : `${s.inst.length} из ${s.ms.filter((m) => m.status !== 'no_module').length}`;
   return `<div class="card" data-fam="${esc(f.id)}"><div class="glow" style="background:${G[iconKey(f)]}"></div>
     <div class="top">${tile(f)}<div><div class="nm">${esc(f.name)}</div><div class="ds">${esc(f.desc)}</div></div></div>
     <div class="mods">${chips}</div>
@@ -145,7 +162,7 @@ function familyCard(f) {
 }
 
 function pageHome() {
-  const inst = ov.mods.filter((m) => m.status === 'installed' || m.status === 'broken').length;
+  const inst = ov.mods.filter((m) => ['installed', 'broken', 'update'].includes(m.status)).length;
   return `<h1>Привет, пилот</h1><div class="sub">${ov.mods.length} модов · ${inst} установлено</div>
     ${patchBanner()}
     <div class="sec"><h2>Моды</h2></div>
@@ -153,18 +170,20 @@ function pageHome() {
 }
 
 function modRow(m) {
-  const dim = m.status === 'no_module' || m.status === 'no_files';
+  const dim = m.status === 'no_module' || m.status === 'no_download';
   const sub = {
     installed: `Установлен v${esc(m.installed_version || m.version)}${m.installed_dcs_version ? ' · на DCS ' + esc(m.installed_dcs_version) : ''}`,
+    update: `Установлен ${esc(m.installed_version)} · есть ${esc(m.version)}`,
     broken: 'Файлы мода в DCS сброшены (патч или Repair). Нужна переустановка.',
-    not_installed: 'Модуль найден в DCS',
+    not_installed: `Модуль найден в DCS${m.download_size ? ' · ' + (m.download_size / 1048576).toFixed(1) + ' МБ' : ''}`,
     no_module: 'Модуля нет в твоём DCS',
-    no_files: 'Не найдены файлы мода в папке с модами',
+    no_download: 'Не удалось получить список модов с GitHub. Проверь интернет.',
   }[m.status];
   const b = busy === m.id || busy === 'all';
   const dis = busy ? 'disabled' : '';
   let actions = '';
   if (m.status === 'installed') actions = `<button class="btn s g" data-act="install" data-ids="${esc(m.id)}" ${dis}>${b ? spinner : ''}Переустановить</button><button class="btn s g danger" data-act="uninstall" data-ids="${esc(m.id)}" ${dis}>Удалить</button>`;
+  else if (m.status === 'update') actions = `<button class="btn s p" data-act="install" data-ids="${esc(m.id)}" ${dis}>${b ? spinner : ''}Обновить</button><button class="btn s g danger" data-act="uninstall" data-ids="${esc(m.id)}" ${dis}>Удалить</button>`;
   else if (m.status === 'broken') actions = `<button class="btn s p" data-act="install" data-ids="${esc(m.id)}" ${dis}>${b ? spinner : ''}Починить</button><button class="btn s g danger" data-act="uninstall" data-ids="${esc(m.id)}" ${dis}>Удалить</button>`;
   else if (m.status === 'not_installed') actions = `<button class="btn s p" data-act="install" data-ids="${esc(m.id)}" ${dis}>${b ? spinner : I.dl('#1C0B00')}Установить</button>`;
   return `<div class="mrow ${dim ? 'dim' : ''}"><div class="heli">${I.bigheli(dim ? '#5B6678' : '#AAB4C3')}</div>
@@ -189,15 +208,25 @@ function pageFamily(fid) {
       <div><div class="panel">
         <div class="kv">Автор<b>HyperWest Mods</b></div>
         <div class="kv">Онлайн-серверы<b style="color:${touches ? 'var(--warn)' : 'var(--ok)'}">${touches ? 'может не пройти IC' : 'IC чистый'}</b></div>
-        ${s.ms.map((m) => `<div class="kv">Файлы мода<b><a style="cursor:pointer;color:var(--mut)" data-open="${esc(m.package_dir)}">открыть папку</a></b></div>`).slice(0, 1).join('')}
+        ${s.ms.filter((m) => m.package_dir).map((m) => `<div class="kv">${esc(m.title)}<b><a style="cursor:pointer;color:var(--mut)" data-open="${esc(m.package_dir)}">файлы мода</a></b></div>`).join('')}
       </div></div>
     </div>`;
 }
 
 function pageMyMods() {
-  const ms = ov.mods.filter((m) => m.status === 'installed' || m.status === 'broken');
+  const ms = ov.mods.filter((m) => ['installed', 'broken', 'update'].includes(m.status));
   return `<h1>Мои моды</h1><div class="sub">${ms.length ? 'Что сейчас стоит в твоём DCS' : 'Пока ничего не установлено'}</div>
     ${patchBanner()}
+    <div class="list" style="margin-top:22px">${ms.map((m) => modRow(m).replace('<div class="n">' + esc(m.module === 'ALL' ? m.title : m.module_name), '<div class="n">' + esc(m.title))).join('')}</div>`;
+}
+
+function pageUpdates() {
+  const ms = ov.mods.filter((m) => m.status === 'update');
+  return `<h1>Обновления</h1><div class="sub">${ms.length ? 'Для этих модов вышла новая версия' : 'Все установленные моды последней версии'}</div>
+    <div style="margin-top:18px;display:flex;gap:10px">
+      <button class="btn" data-check ${busy ? 'disabled' : ''}>${I.upd('#EEF2F8')}Проверить обновления</button>
+      ${ms.length ? `<button class="btn p" data-act="install" data-ids="${esc(ms.map((m) => m.id).join(','))}" ${busy ? 'disabled' : ''}>Обновить всё (${ms.length})</button>` : ''}
+    </div>
     <div class="list" style="margin-top:22px">${ms.map((m) => modRow(m).replace('<div class="n">' + esc(m.module === 'ALL' ? m.title : m.module_name), '<div class="n">' + esc(m.title))).join('')}</div>`;
 }
 
@@ -219,7 +248,6 @@ function pageSettings() {
     <div class="form">
       ${field('dcs_path', 'Папка DCS World', s.dcs_path, e.dcs_path, e.dcs_found, `Найдено: ${esc(e.dcs_path)} · DCS ${esc(e.version)} · ${esc(e.edition)}`, 'DCS не найден, укажи папку вручную (там, где лежит папка bin)')}
       ${field('saved_games', 'Папка Saved Games\\DCS', s.saved_games, e.saved_games, e.sg_found, `Найдено: ${esc(e.saved_games)}`, 'Папка не найдена. Запусти DCS один раз или укажи её вручную')}
-      ${field('mods_root', 'Папка с файлами модов', s.mods_root, '', ov.mods_root_found, 'Папка найдена', 'Не найдена. Укажи папку, где лежат «OH-58D Tablet», «LiteMap» и т.д.')}
       <div><button class="btn p" data-save>Сохранить</button></div>
     </div>`;
 }
@@ -229,16 +257,17 @@ function render() {
   renderTop();
   renderSide();
   const p = page.name;
-  $('main').innerHTML = p === 'family' ? pageFamily(page.id) : p === 'settings' ? pageSettings() : p === 'mymods' ? pageMyMods() : p === 'modules' ? pageModules() : pageHome();
+  $('main').innerHTML = p === 'family' ? pageFamily(page.id) : p === 'settings' ? pageSettings() : p === 'mymods' ? pageMyMods() : p === 'modules' ? pageModules() : p === 'updates' ? pageUpdates() : pageHome();
 }
 
 // ------------------------------------------------------------ clicks
 document.addEventListener('click', async (ev) => {
-  const el = ev.target.closest('[data-act],[data-go],[data-fam],[data-reinstall],[data-save],[data-browse],[data-open]');
+  const el = ev.target.closest('[data-act],[data-go],[data-fam],[data-reinstall],[data-save],[data-browse],[data-open],[data-check]');
   if (!el || el.disabled) return;
   ev.stopPropagation();
   if (el.dataset.act) return act(el.dataset.ids.split(','), el.dataset.act);
   if (el.hasAttribute('data-reinstall')) return reinstallAll();
+  if (el.hasAttribute('data-check')) return checkUpdates(true);
   if (el.dataset.go) { page = { name: el.dataset.go }; return render(); }
   if (el.dataset.fam) { page = { name: 'family', id: el.dataset.fam }; return render(); }
   if (el.dataset.open) { return call('open_folder', { path: el.dataset.open }).catch((e) => toast(String(e), true)); }
@@ -249,22 +278,35 @@ document.addEventListener('click', async (ev) => {
     return;
   }
   if (el.hasAttribute('data-save')) {
-    const settings = { dcs_path: $('f_dcs_path').value.trim(), saved_games: $('f_saved_games').value.trim(), mods_root: $('f_mods_root').value.trim() };
+    const settings = { dcs_path: $('f_dcs_path').value.trim(), saved_games: $('f_saved_games').value.trim() };
     try { ov = await call('save_settings', { settings }); render(); toast('Сохранено.'); } catch (e) { toast(String(e), true); }
   }
 });
 
 // ------------------------------------------------------------ start
+async function checkUpdates(loud) {
+  try {
+    const o = await call('check_updates');
+    if (!busy) { ov = o; render(); }
+    if (loud) {
+      const n = ov.mods.filter((m) => m.status === 'update').length;
+      toast(ov.catalog_error ? ov.catalog_error : n ? `Есть обновления: ${n}` : 'Все моды последней версии.', !!ov.catalog_error);
+    }
+  } catch (e) { if (loud) toast(String(e), true); }
+}
+
 (async () => {
   try { ov = await call('get_overview'); render(); }
-  catch (e) { $('main').innerHTML = `<h1>Ошибка</h1><div class="sub">${esc(e)}</div>`; }
+  catch (e) { $('main').innerHTML = `<h1>Ошибка</h1><div class="sub">${esc(e)}</div>`; return; }
+  checkUpdates(false);
+  setInterval(() => checkUpdates(false), 30 * 60 * 1000);
 })();
 
 // ------------------------------------------------------------ demo data (browser preview only)
 function demo(cmd) {
   const d = demo.data ||= {
     env: { dcs_path: 'E:\\Games\\DCS World', saved_games: 'C:\\Users\\pilot\\Saved Games\\DCS', dcs_found: true, sg_found: true, version: '2.9.22.1234', edition: 'Steam' },
-    settings: { dcs_path: '', saved_games: '', mods_root: 'D:\\Clode' }, mods_root_found: true, launcher_version: '0.1.0',
+    settings: { dcs_path: '', saved_games: '' }, catalog_error: '', launcher_version: '0.2.0',
     families: [
       { id: 'ipad', name: 'iPad', icon: 'ipad', desc: 'Планшет в кабине: оружие, карта, чек-листы' },
       { id: 'map', name: 'Карта', icon: 'map', desc: 'Лёгкая карта вместо F10, монитор и VR' },
@@ -273,7 +315,7 @@ function demo(cmd) {
       { id: 'fps', name: 'FPS кабины', icon: 'fps', desc: 'Облегчённая кабина: больше кадров в VR' },
       { id: 'fonts', name: 'Шрифты', icon: 'fonts', desc: 'Тонкие шрифты на экранах и в IHADSS' }],
     mods: [
-      ['oh58d-tablet', 'ipad', 'OH-58D', 'OH-58D Kiowa Warrior', 'iPad для OH-58D', '13c', 'installed', true],
+      ['oh58d-tablet', 'ipad', 'OH-58D', 'OH-58D Kiowa Warrior', 'iPad для OH-58D', '14', 'update', true],
       ['ah64d-tablet', 'ipad', 'AH-64D', 'AH-64D Apache', 'iPad для AH-64D', '19', 'no_module', true],
       ['mi24-tablet', 'ipad', 'Mi-24P', 'Mi-24P Hind', 'iPad + HUD для Mi-24P', '3.4', 'not_installed', true],
       ['litemap', 'map', 'ALL', 'Любой модуль', 'LiteMap', '0.22', 'installed', false],
@@ -282,9 +324,10 @@ function demo(cmd) {
       ['oh58d-fps', 'fps', 'OH-58D', 'OH-58D Kiowa Warrior', 'FPS-кабина OH-58D', '1.0', 'broken', true],
       ['ah64d-thinfonts', 'fonts', 'AH-64D', 'AH-64D Apache', 'Тонкие шрифты AH-64D', '1.0', 'no_module', true],
     ].map(([id, family, module, module_name, title, version, status, touches_dcs]) => ({ id, family, module, module_name, title, version, status, touches_dcs,
-      installed_version: status === 'installed' || status === 'broken' ? version : '', installed_dcs_version: status === 'broken' ? '2.9.21' : status === 'installed' ? '2.9.22.1234' : '', package_dir: 'D:\\Clode\\' + title })),
+      installed_version: status === 'update' ? '13c' : status === 'installed' || status === 'broken' ? version : '', changelog: '', download_size: 1700000, installed_dcs_version: status === 'broken' ? '2.9.21' : status === 'installed' ? '2.9.22.1234' : '', package_dir: '' })),
     patch: { changed: true, from: '2.9.21', to: '2.9.22.1234', broken: 1 },
   };
+  if (cmd === 'check_updates') return new Promise((r) => setTimeout(() => r(d), 300));
   if (cmd === 'run_action') return new Promise((r) => setTimeout(() => r(d), 800));
   return Promise.resolve(d);
 }
