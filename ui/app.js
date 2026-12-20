@@ -132,7 +132,7 @@ function renderSide() {
 
 function launcherBanner() {
   if (!lu || !lu.available) return '';
-  return `<div class="alert info"><div class="ai" style="background:rgba(96,165,250,.18)">${I.upd('#60A5FA', 22)}</div><div><div class="t">Вышла новая версия лаунчера ${esc(lu.latest)}</div><div class="d">Сейчас у тебя ${esc(lu.current)}. Обновление займёт несколько секунд, лаунчер перезапустится сам.</div></div><div class="sp"></div>
+  return `<div class="alert info"><div class="ai" style="background:rgba(96,165,250,.18)">${I.upd('#60A5FA', 22)}</div><div><div class="t">Вышла новая версия лаунчера ${esc(lu.latest)}</div><div class="d">${lu.notes ? 'Что нового: ' + esc(lu.notes) + '. ' : ''}Сейчас у тебя ${esc(lu.current)}, лаунчер перезапустится сам.</div></div><div class="sp"></div>
     <button class="btn p" data-lupdate ${luBusy !== null || busy ? 'disabled' : ''}>${luBusy !== null ? spinner + ' ' + luBusy + '%' : I.dl('#1C0B00') + 'Обновить лаунчер'}</button></div>`;
 }
 
