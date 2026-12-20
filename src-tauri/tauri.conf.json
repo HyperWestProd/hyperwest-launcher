@@ -45,7 +45,9 @@
         ],
         "displayLanguageSelector": true,
         "startMenuFolder": "HyperWest Mods",
-        "installerIcon": "icons/icon.ico"
+        "installerIcon": "icons/icon.ico",
+        "headerImage": "icons/nsis-header.bmp",
+        "sidebarImage": "icons/nsis-sidebar.bmp"
       }
     },
     "publisher": "HyperWest Mods",
