@@ -39,7 +39,7 @@ fn fetch_latest() -> Result<Latest, String> {
     let t = crate::net::agent()
         .get(LATEST_URL)
         .call()
-        .map_err(|e| format!("Нет связи с GitHub: {e}"))?
+        .map_err(|e| crate::i18n::t("offline", &[&e.to_string()]))?
         .into_string()
         .map_err(|e| e.to_string())?;
     serde_json::from_str(&t).map_err(|e| e.to_string())
@@ -71,13 +71,13 @@ pub async fn launcher_update_apply(app: AppHandle) -> Result<(), String> {
     let a2 = app.clone();
     tauri::async_runtime::spawn_blocking(move || -> Result<(), String> {
         let l = fetch_latest()?;
-        let resp = crate::net::agent().get(&l.url).call().map_err(|e| format!("Не удалось скачать: {e}"))?;
+        let resp = crate::net::agent().get(&l.url).call().map_err(|e| crate::i18n::t("dl_failed", &[&e.to_string()]))?;
         let total: u64 = resp.header("Content-Length").and_then(|s| s.parse().ok()).unwrap_or(0);
         let mut r = resp.into_reader();
         let mut data = Vec::new();
         let mut buf = vec![0u8; 256 * 1024];
         loop {
-            let n = r.read(&mut buf).map_err(|e| format!("Скачивание прервалось: {e}"))?;
+            let n = r.read(&mut buf).map_err(|e| crate::i18n::t("dl_broken", &[&e.to_string()]))?;
             if n == 0 {
                 break;
             }
@@ -88,20 +88,20 @@ pub async fn launcher_update_apply(app: AppHandle) -> Result<(), String> {
         }
         let hash: String = Sha256::digest(&data).iter().map(|b| format!("{b:02x}")).collect();
         if hash != l.sha256.to_lowercase() {
-            return Err("Скачанный файл повреждён, попробуй ещё раз.".into());
+            return Err(crate::i18n::t("bad_hash", &[]));
         }
         let exe = exe_path()?;
         let new = exe.with_extension("exe.new");
         let old = exe.with_extension("exe.old");
-        std::fs::write(&new, &data).map_err(|e| format!("Не получилось записать {}: {e}", new.display()))?;
+        std::fs::write(&new, &data).map_err(|e| crate::i18n::t("lu_write", &[&new.display().to_string(), &e.to_string()]))?;
         let _ = std::fs::remove_file(&old);
         // a running .exe cannot be overwritten on Windows, but it can be renamed
-        std::fs::rename(&exe, &old).map_err(|e| format!("Не получилось заменить лаунчер: {e}"))?;
+        std::fs::rename(&exe, &old).map_err(|e| crate::i18n::t("lu_replace", &[&e.to_string()]))?;
         if let Err(e) = std::fs::rename(&new, &exe) {
             let _ = std::fs::rename(&old, &exe);
-            return Err(format!("Не получилось заменить лаунчер: {e}"));
+            return Err(crate::i18n::t("lu_replace", &[&e.to_string()]));
         }
-        std::process::Command::new(&exe).spawn().map_err(|e| format!("Новая версия не запустилась: {e}"))?;
+        std::process::Command::new(&exe).spawn().map_err(|e| crate::i18n::t("lu_start", &[&e.to_string()]))?;
         Ok(())
     })
     .await

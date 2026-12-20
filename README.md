@@ -1,24 +1,22 @@
-# HyperWest Mods · лаунчер
+# HyperWest Mods Launcher
 
-Windows-программа для модов DCS World от HyperWest Mods: установка, переустановка и удаление
-модов одной кнопкой, и предупреждение, когда патч DCS сбросил моды.
+Windows launcher for HyperWest Mods (DCS World): install, update and remove mods with one button.
+Лаунчер модов HyperWest Mods для DCS World.
 
-## Где взять готовую программу
+## Download / Скачать
 
-Вкладка **Releases** → «Тестовая сборка (последняя)» → `HyperWestLauncher.exe`.
-GitHub собирает её сам после каждого изменения (вкладка **Actions**).
+**[HyperWestLauncher-Setup.exe](https://github.com/HyperWestProd/hyperwest-launcher/releases/download/dev-build/HyperWestLauncher-Setup.exe)**
 
-Программа просит права администратора: моды пишут файлы в папку DCS.
+The installer puts the launcher into Program Files and creates Start menu and desktop shortcuts.
+On first start the launcher asks for the mods folder, Saved Games\DCS and the DCS folder.
+The launcher updates itself (blue “Update launcher” banner).
 
-## Как это устроено (Этап 1)
+## How it works
 
-- `ui/` — внешний вид (HTML/CSS/JS по макету `mockup.html`).
-- `src-tauri/src/` — «мозг» на Rust: ищет DCS и Saved Games, проверяет моды, запускает их установщики.
-- `src-tauri/catalog.json` — список модов: где лежат файлы, какой скрипт запускать и как понять, что мод стоит.
-
-Моды лежат в открытом репозитории [hyperwest-mods](https://github.com/HyperWestProd/hyperwest-mods).
-Лаунчер читает оттуда `catalog.json` (при запуске и раз в 30 минут), скачивает нужную версию мода
-в `%APPDATA%\HyperWestLauncher\packages`, проверяет контрольную сумму и запускает установщик мода.
-`src-tauri/catalog.json` — запасная копия каталога на случай, если нет интернета.
-
-Свои данные лаунчер хранит в `%APPDATA%\HyperWestLauncher` (`settings.json`, `state.json`).
+- `ui/` — interface (HTML/CSS/JS), 3 languages: `ui/i18n.js`.
+- `src-tauri/src/` — Rust: paths, downloads, install/remove, self-update.
+- Mods are published in [hyperwest-mods](https://github.com/HyperWestProd/hyperwest-mods); the launcher reads
+  its `catalog.json`, downloads the zip into `<mods folder>\HyperWest Mods\packages\<mod>\<version>`,
+  checks the sha256 and installs it.
+- Every push to `main` builds version `0.3.<build number>` (GitHub Actions) and publishes it to the `dev-build` release
+  with `latest.json`, which the launcher reads to offer the update.

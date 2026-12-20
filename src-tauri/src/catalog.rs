@@ -12,6 +12,8 @@ pub struct Catalog {
 pub struct Module {
     pub id: String,
     pub name: String,
+    #[serde(default)]
+    pub name_i18n: I18n,
     /// folder inside DCS that exists when the module is installed ("" = always there)
     pub check: String,
 }
@@ -22,6 +24,18 @@ pub struct Family {
     pub name: String,
     pub icon: String,
     pub desc: String,
+    #[serde(default)]
+    pub name_i18n: I18n,
+    #[serde(default)]
+    pub desc_i18n: I18n,
+}
+
+/// texts in several languages: { "ru": "...", "uk": "...", "en": "..." }
+pub type I18n = std::collections::BTreeMap<String, String>;
+
+/// the text in the player's language, else the default text
+pub fn pick(map: &I18n, default: &str) -> String {
+    map.get(&crate::i18n::lang()).cloned().unwrap_or_else(|| default.to_string())
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -31,12 +45,16 @@ pub struct Mod {
     pub module: String,
     pub version: String,
     pub title: String,
+    #[serde(default)]
+    pub title_i18n: I18n,
     pub touches_dcs: bool,
     /// false = shown as "coming soon", cannot be installed (switched on GitHub, no launcher update needed)
     #[serde(default = "yes")]
     pub enabled: bool,
     #[serde(default)]
     pub changelog: Option<String>,
+    #[serde(default)]
+    pub changelog_i18n: I18n,
     /// where the zip of this version is (from the online catalog)
     #[serde(default)]
     pub download: Option<Download>,
@@ -132,10 +150,10 @@ pub fn refresh() -> Result<Catalog, String> {
     let text = crate::net::agent()
         .get(CATALOG_URL)
         .call()
-        .map_err(|e| format!("Нет связи с GitHub: {e}"))?
+        .map_err(|e| crate::i18n::t("offline", &[&e.to_string()]))?
         .into_string()
         .map_err(|e| e.to_string())?;
-    let cat: Catalog = serde_json::from_str(&text).map_err(|e| format!("Каталог модов повреждён: {e}"))?;
+    let cat: Catalog = serde_json::from_str(&text).map_err(|e| crate::i18n::t("bad_catalog", &[&e.to_string()]))?;
     let _ = std::fs::write(cache_path(), &text);
     Ok(cat)
 }

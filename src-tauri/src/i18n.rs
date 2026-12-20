@@ -1,0 +1,60 @@
+//! Texts the Rust side shows to the player, in 3 languages.
+pub fn lang() -> String {
+    let l = crate::state::load_settings().lang;
+    match l.as_str() {
+        "en" | "uk" | "ru" => l,
+        _ => "en".into(),
+    }
+}
+
+/// Text by key, `{0}`, `{1}` replaced by args.
+pub fn t(key: &str, args: &[&str]) -> String {
+    let l = lang();
+    let (ru, uk, en) = match key {
+        "dcs_running" => ("DCS запущен. Закрой DCS полностью и повтори.", "DCS запущено. Закрий DCS повністю і повтори.", "DCS is running. Close DCS completely and try again."),
+        "no_dcs" => ("Папка DCS не найдена. Укажи её в Настройках.", "Теку DCS не знайдено. Вкажи її в Налаштуваннях.", "DCS folder not found. Set it in Settings."),
+        "no_sg" => ("Папка Saved Games не найдена: {0}", "Теку Saved Games не знайдено: {0}", "Saved Games folder not found: {0}"),
+        "locked" => ("Этот мод пока недоступен.", "Цей мод поки недоступний.", "This mod is not available yet."),
+        "busy" => ("Уже идёт другая операция, подожди.", "Вже виконується інша операція, зачекай.", "Another operation is running, please wait."),
+        "unknown_mod" => ("Неизвестный мод.", "Невідомий мод.", "Unknown mod."),
+        "no_installed" => ("Нет установленных модов.", "Немає встановлених модів.", "No mods installed."),
+        "failed_list" => ("Не получилось: {0}. Подробности в журнале.", "Не вдалося: {0}. Подробиці в журналі.", "Failed: {0}. See the log for details."),
+        "no_link" => ("Нет ссылки на этот мод. Проверь интернет и нажми «Проверить обновления».", "Немає посилання на цей мод. Перевір інтернет і натисни «Перевірити оновлення».", "No download link for this mod. Check your internet and press “Check for updates”."),
+        "dl_failed" => ("Не удалось скачать: {0}", "Не вдалося завантажити: {0}", "Download failed: {0}"),
+        "dl_broken" => ("Скачивание прервалось: {0}", "Завантаження перервалося: {0}", "Download interrupted: {0}"),
+        "bad_hash" => ("Скачанный файл повреждён (не совпала контрольная сумма). Попробуй ещё раз.", "Завантажений файл пошкоджено (не збіглася контрольна сума). Спробуй ще раз.", "The downloaded file is damaged (checksum mismatch). Please try again."),
+        "bad_zip" => ("Архив не открылся: {0}", "Архів не відкрився: {0}", "Could not open the archive: {0}"),
+        "offline" => ("Нет связи с GitHub: {0}", "Немає зв'язку з GitHub: {0}", "Cannot reach GitHub: {0}"),
+        "bad_catalog" => ("Каталог модов повреждён: {0}", "Каталог модів пошкоджено: {0}", "Mod catalog is damaged: {0}"),
+        "no_script" => ("Не найден установщик: {0}", "Не знайдено інсталятор: {0}", "Installer not found: {0}"),
+        "no_ps" => ("Не удалось запустить PowerShell: {0}", "Не вдалося запустити PowerShell: {0}", "Could not start PowerShell: {0}"),
+        "script_failed" => ("Установщик закончил с ошибкой (код {0}). Подробности в журнале.", "Інсталятор завершився з помилкою (код {0}). Подробиці в журналі.", "The installer failed (code {0}). See the log for details."),
+        "hdr_install" => ("=== Установка: {0} {1} ===", "=== Встановлення: {0} {1} ===", "=== Installing: {0} {1} ==="),
+        "hdr_remove" => ("=== Удаление: {0} ===", "=== Видалення: {0} ===", "=== Removing: {0} ==="),
+        "downloading" => ("Скачиваю с GitHub: {0}", "Завантажую з GitHub: {0}", "Downloading from GitHub: {0}"),
+        "saved_to" => ("Файлы мода сохранены в: {0}", "Файли мода збережено в: {0}", "Mod files saved to: {0}"),
+        "using_pkg" => ("Файлы мода (уже скачаны): {0}", "Файли мода (вже завантажені): {0}", "Mod files (already downloaded): {0}"),
+        "install_to" => ("Устанавливаю в: {0}", "Встановлюю в: {0}", "Installing into: {0}"),
+        "old_off" => ("Снимаю старую версию {0} ...", "Знімаю стару версію {0} ...", "Removing old version {0} ..."),
+        "old_off_fail" => ("(старая версия снялась не полностью: {0})", "(стара версія знялася не повністю: {0})", "(old version was not fully removed: {0})"),
+        "copied" => ("  скопировано файлов: {0} -> {1}", "  скопійовано файлів: {0} -> {1}", "  copied {0} files -> {1}"),
+        "removed" => ("  удалено: {0}", "  видалено: {0}", "  removed: {0}"),
+        "done" => ("Готово.", "Готово.", "Done."),
+        "err" => ("ОШИБКА: {0}", "ПОМИЛКА: {0}", "ERROR: {0}"),
+        "lu_write" => ("Не получилось записать {0}: {1}", "Не вдалося записати {0}: {1}", "Could not write {0}: {1}"),
+        "lu_replace" => ("Не получилось заменить лаунчер: {0}", "Не вдалося замінити лаунчер: {0}", "Could not replace the launcher: {0}"),
+        "lu_start" => ("Новая версия не запустилась: {0}", "Нова версія не запустилася: {0}", "The new version did not start: {0}"),
+        "dir_create" => ("Не получилось создать папку {0}: {1}", "Не вдалося створити теку {0}: {1}", "Could not create folder {0}: {1}"),
+        _ => (key, key, key),
+    };
+    let mut s = match l.as_str() {
+        "ru" => ru,
+        "uk" => uk,
+        _ => en,
+    }
+    .to_string();
+    for (i, a) in args.iter().enumerate() {
+        s = s.replace(&format!("{{{i}}}"), a);
+    }
+    s
+}

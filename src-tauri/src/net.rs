@@ -18,9 +18,9 @@ fn safe(s: &str) -> String {
     s.chars().map(|c| if c.is_ascii_alphanumeric() || c == '-' || c == '.' || c == '_' { c } else { '_' }).collect()
 }
 
-/// %APPDATA%\HyperWestLauncher\packages\<id>\<version>
+/// <mods folder>\HyperWest Mods\packages\<id>\<version>
 pub fn package_dir(id: &str, version: &str) -> PathBuf {
-    crate::state::dir().join("packages").join(safe(id)).join(safe(version))
+    crate::state::load_settings().mods_dir().join("packages").join(safe(id)).join(safe(version))
 }
 
 const READY: &str = ".hw_ready";
@@ -39,14 +39,14 @@ pub fn ensure_package(m: &Mod, progress: &dyn Fn(u64, u64)) -> Result<PathBuf, S
     let d = m
         .download
         .as_ref()
-        .ok_or("Нет ссылки на этот мод. Проверь интернет и нажми «Проверить обновления».")?;
-    let resp = agent().get(&d.url).call().map_err(|e| format!("Не удалось скачать мод: {e}"))?;
+        .ok_or_else(|| crate::i18n::t("no_link", &[]))?;
+    let resp = agent().get(&d.url).call().map_err(|e| crate::i18n::t("dl_failed", &[&e.to_string()]))?;
     let mut reader = resp.into_reader();
     let mut data: Vec<u8> = Vec::with_capacity(d.size as usize);
     let mut buf = vec![0u8; 256 * 1024];
     let mut last = 0u64;
     loop {
-        let n = reader.read(&mut buf).map_err(|e| format!("Скачивание прервалось: {e}"))?;
+        let n = reader.read(&mut buf).map_err(|e| crate::i18n::t("dl_broken", &[&e.to_string()]))?;
         if n == 0 {
             break;
         }
@@ -59,13 +59,13 @@ pub fn ensure_package(m: &Mod, progress: &dyn Fn(u64, u64)) -> Result<PathBuf, S
     }
     let hash: String = Sha256::digest(&data).iter().map(|b| format!("{b:02x}")).collect();
     if hash != d.sha256.to_lowercase() {
-        return Err("Скачанный архив повреждён (не совпала контрольная сумма). Попробуй ещё раз.".into());
+        return Err(crate::i18n::t("bad_hash", &[]));
     }
     if dir.exists() {
         std::fs::remove_dir_all(&dir).map_err(|e| e.to_string())?;
     }
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-    let mut zip = zip::ZipArchive::new(std::io::Cursor::new(data)).map_err(|e| format!("Архив не открылся: {e}"))?;
+    let mut zip = zip::ZipArchive::new(std::io::Cursor::new(data)).map_err(|e| crate::i18n::t("bad_zip", &[&e.to_string()]))?;
     for i in 0..zip.len() {
         let mut f = zip.by_index(i).map_err(|e| e.to_string())?;
         let Some(rel) = f.enclosed_name() else { continue };

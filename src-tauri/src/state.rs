@@ -9,6 +9,28 @@ pub struct Settings {
     pub dcs_path: String,
     #[serde(default)]
     pub saved_games: String,
+    /// folder the player chose; the launcher keeps its files in "<this>\HyperWest Mods"
+    #[serde(default)]
+    pub mods_base: String,
+    /// "en" | "ru" | "uk"
+    #[serde(default)]
+    pub lang: String,
+    /// first-run setup finished
+    #[serde(default)]
+    pub setup_done: bool,
+}
+
+pub const MODS_FOLDER: &str = "HyperWest Mods";
+
+impl Settings {
+    /// "<chosen folder>\HyperWest Mods" (or %APPDATA% before the first-run setup)
+    pub fn mods_dir(&self) -> PathBuf {
+        if self.mods_base.is_empty() {
+            dir()
+        } else {
+            PathBuf::from(&self.mods_base).join(MODS_FOLDER)
+        }
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]

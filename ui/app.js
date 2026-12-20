@@ -8,39 +8,32 @@ let page = { name: 'home' };
 let busy = null;          // mod id (or 'all') being worked on
 let lu = null;            // launcher update info
 let luBusy = null;        // null or download percent
+let wiz = null;           // first-run setup: { step, s: settings, chk: path check }
 
-// ------------------------------------------------------------ backend
 async function call(cmd, args) {
   if (T) return T.core.invoke(cmd, args);
   return demo(cmd, args); // opened in a normal browser: demo data
 }
 
 // ------------------------------------------------------------ helpers
-const ST = {
-  installed: ['ok', '● Установлен'],
-  update: ['up', '● Обновление'],
-  broken: ['bad', '● Слетел'],
-  not_installed: ['no', 'Не установлен'],
-  no_module: ['no', 'Нет модуля'],
-  no_download: ['no', 'Нет связи'],
-  locked: ['no', 'Скоро'],
-};
-const pill = (s) => `<span class="pill ${ST[s][0]}">${ST[s][1]}</span>`;
+const ST = { installed: 'ok', update: 'up', broken: 'bad', not_installed: 'no', no_module: 'no', no_download: 'no', locked: 'no' };
+const pill = (s) => `<span class="pill ${ST[s]}">${esc(tr('st_' + s))}</span>`;
 const fam = (id) => ov.families.find((f) => f.id === id);
-const famOpen = (f) => modsOf(f.id).some((m) => m.status !== 'locked');
-const families = () => [...ov.families.filter(famOpen), ...ov.families.filter((f) => !famOpen(f))];
 const modsOf = (fid) => ov.mods.filter((m) => m.family === fid);
 const iconKey = (f) => (I[f.icon] ? f.icon : 'ipad');
 const tile = (f, size = 26) => `<div class="tile" style="background:${G[iconKey(f)]}">${I[iconKey(f)]('#fff', size)}</div>`;
 const spinner = '<span class="spin"></span>';
+const isInst = (m) => ['installed', 'broken', 'update'].includes(m.status);
 
 function famState(fid) {
   const ms = modsOf(fid);
-  const inst = ms.filter((m) => m.status === 'installed' || m.status === 'update');
-  const upd = ms.filter((m) => m.status === 'update');
-  const broken = ms.filter((m) => m.status === 'broken');
-  const can = ms.filter((m) => m.status === 'not_installed');
-  return { ms, inst, upd, broken, can };
+  return {
+    ms,
+    inst: ms.filter((m) => m.status === 'installed' || m.status === 'update'),
+    upd: ms.filter((m) => m.status === 'update'),
+    broken: ms.filter((m) => m.status === 'broken'),
+    can: ms.filter((m) => m.status === 'not_installed'),
+  };
 }
 
 function toast(text, bad) {
@@ -52,20 +45,19 @@ function toast(text, bad) {
 }
 
 // ------------------------------------------------------------ actions
-async function act(modIds, action) {
+async function act(ids, action) {
   if (busy) return;
-  const ids = Array.isArray(modIds) ? modIds : [modIds];
   busy = ids.length > 1 ? 'all' : ids[0];
   openLog();
   render();
   let err = null;
   for (const id of ids) {
     try { ov = await call('run_action', { modId: id, action }); }
-    catch (e) { err = String(e); appendLog('ОШИБКА: ' + err); break; }
+    catch (e) { err = String(e); appendLog(err); break; }
   }
   busy = null;
   render();
-  toast(err ? err : action === 'uninstall' ? 'Мод удалён.' : 'Готово. Можно запускать DCS.', !!err);
+  toast(err ? err : action === 'uninstall' ? tr('t_removed') : tr('t_done'), !!err);
 }
 
 async function reinstallAll() {
@@ -74,11 +66,40 @@ async function reinstallAll() {
   openLog();
   render();
   let err = null;
-  try { ov = await call('reinstall_all'); } catch (e) { err = String(e); }
-  if (err) ov = await call('get_overview');
+  try { ov = await call('reinstall_all'); } catch (e) { err = String(e); ov = await call('get_overview'); }
   busy = null;
   render();
-  toast(err ? err : 'Все моды переустановлены.', !!err);
+  toast(err ? err : tr('t_all_done'), !!err);
+}
+
+async function checkUpdates(loud) {
+  try {
+    const o = await call('check_updates');
+    if (!busy) { ov = o; render(); }
+    if (loud) {
+      const n = ov.mods.filter((m) => m.status === 'update').length;
+      toast(ov.catalog_error ? ov.catalog_error : n ? tr('t_upd_n', n) : tr('t_upd_0'), !!ov.catalog_error);
+    }
+  } catch (e) { if (loud) toast(String(e), true); }
+}
+
+async function checkLauncher() {
+  try { lu = await call('launcher_update_info'); } catch (e) { lu = { available: false, error: String(e) }; }
+}
+
+async function updateLauncher() {
+  if (busy || luBusy !== null) return;
+  luBusy = 0; render();
+  try { await call('launcher_update_apply'); }
+  catch (e) { luBusy = null; render(); toast(String(e), true); }
+}
+
+async function setLang(l) {
+  LANG = l;
+  document.documentElement.lang = l;
+  if (T) await call('set_lang', { lang: l });
+  ov = await call('get_overview'); // catalog texts in the new language
+  render();
 }
 
 // ------------------------------------------------------------ log
@@ -93,116 +114,119 @@ if (T) {
   T.event.listen('log', (e) => appendLog(e.payload.line));
   T.event.listen('progress', (e) => {
     const l = $('log');
-    const line = `Скачивание: ${e.payload.pct}%`;
+    const line = `… ${e.payload.pct}%`;
     const lines = l.textContent.split('\n');
-    if (lines.length > 1 && lines[lines.length - 2].startsWith('Скачивание: ')) lines[lines.length - 2] = line;
+    if (lines.length > 1 && lines[lines.length - 2].startsWith('… ')) lines[lines.length - 2] = line;
     else lines.splice(lines.length - 1, 0, line);
     l.textContent = lines.join('\n');
     l.scrollTop = l.scrollHeight;
   });
+  T.event.listen('launcher_progress', (e) => { luBusy = e.payload; render(); });
 }
 
 // ------------------------------------------------------------ layout
 function renderTop() {
+  $('brandSub').textContent = '· ' + tr('brand_sub');
+  $('logTitle').textContent = tr('log');
+  $('logClose').textContent = tr('hide');
+  $('langs').innerHTML = ['en', 'uk', 'ru'].map((l) => `<button class="${LANG === l ? 'on' : ''}" data-lang="${l}" title="${l.toUpperCase()}">${FLAGS[l]}</button>`).join('');
   const e = ov.env;
-  const chip = $('dcsChip');
   let color = 'var(--ok)', text;
-  if (!e.dcs_found) { color = 'var(--bad)'; text = 'DCS не найден'; }
+  if (!e.dcs_found) { color = 'var(--bad)'; text = tr('dcs_none'); }
   else {
-    text = `DCS ${e.version || '?'} · ${e.edition}`;
-    if (ov.patch.changed) { color = 'var(--warn)'; text += ' · новый патч'; }
+    text = `DCS ${e.version || '?'}${e.edition ? ' · ' + e.edition : ''}`;
+    if (ov.patch.changed) { color = 'var(--warn)'; text += ' · ' + tr('dcs_patch'); }
   }
-  chip.innerHTML = `<div class="dot" style="background:${color}"></div><span>${esc(text)}</span>`;
+  $('dcsChip').innerHTML = `<div class="dot" style="background:${color}"></div><span>${esc(text)}</span>`;
 }
 
 function renderSide() {
   const brokenN = ov.mods.filter((m) => m.status === 'broken').length;
   const updN = ov.mods.filter((m) => m.status === 'update').length;
   const nav = (name, icon, label, extra = '') =>
-    `<button class="nav ${page.name === name ? 'on' : ''}" data-go="${name}">${I[icon](page.name === name ? '#EEF2F8' : '#8C97A8')}${label}${extra}</button>`;
+    `<button class="nav ${page.name === name ? 'on' : ''}" data-go="${name}">${I[icon](page.name === name ? '#EEF2F8' : '#8C97A8')}${esc(label)}${extra}</button>`;
   $('side').innerHTML =
-    nav('home', 'home', 'Главная') +
-    nav('mymods', 'box', 'Мои моды', brokenN ? `<span class="b">${brokenN}</span>` : '') +
-    nav('updates', 'upd', 'Обновления', updN ? `<span class="b" style="background:var(--acc)">${updN}</span>` : '') +
-    nav('modules', 'heli', 'Модули DCS') +
-    `<div class="sh">Моды</div>` +
-    families().map((f) => `<button class="mini ${page.name === 'family' && page.id === f.id ? 'on' : ''}" data-fam="${esc(f.id)}"><div class="mi" style="background:${G[iconKey(f)]};${famOpen(f) ? '' : 'opacity:.4'}">${I[iconKey(f)]('#fff', 15)}</div>${esc(f.name)}</button>`).join('') +
-    `<div class="foot">${nav('settings', 'gear', 'Настройки')}Лаунчер ${esc(ov.launcher_version)}${lu && lu.available ? `<br><button class="btn s p" style="margin-top:8px;width:100%;justify-content:center" data-lupdate ${luBusy !== null ? 'disabled' : ''}>${luBusy !== null ? spinner + ' ' + luBusy + '%' : 'Обновить лаунчер до ' + esc(lu.latest)}</button>` : ' · актуальный'}</div>`;
+    nav('home', 'home', tr('home')) +
+    nav('mymods', 'box', tr('mymods'), brokenN ? `<span class="b">${brokenN}</span>` : '') +
+    nav('updates', 'upd', tr('updates'), updN ? `<span class="b" style="background:var(--acc)">${updN}</span>` : '') +
+    `<div class="sh">${esc(tr('mods'))}</div>` +
+    ov.families.map((f) => `<button class="mini ${page.name === 'family' && page.id === f.id ? 'on' : ''}" data-fam="${esc(f.id)}"><div class="mi" style="background:${G[iconKey(f)]}">${I[iconKey(f)]('#fff', 15)}</div>${esc(f.name)}</button>`).join('') +
+    `<div class="foot">${nav('settings', 'gear', tr('settings'))}Launcher ${esc(ov.launcher_version)}${lu && lu.available
+      ? `<br><button class="btn s p" style="margin-top:8px;width:100%;justify-content:center" data-lupdate ${luBusy !== null ? 'disabled' : ''}>${luBusy !== null ? spinner + ' ' + luBusy + '%' : esc(tr('b_lu')) + ' ' + esc(lu.latest)}</button>`
+      : ''}</div>`;
 }
+
+const alertBox = (kind, iconHtml, title, desc, btn) =>
+  `<div class="alert ${kind}"><div class="ai" ${kind === 'info' ? 'style="background:rgba(96,165,250,.18)"' : ''}>${iconHtml}</div><div><div class="t">${title}</div><div class="d">${desc}</div></div><div class="sp"></div>${btn}</div>`;
 
 function launcherBanner() {
   if (!lu || !lu.available) return '';
-  return `<div class="alert info"><div class="ai" style="background:rgba(96,165,250,.18)">${I.upd('#60A5FA', 22)}</div><div><div class="t">Вышла новая версия лаунчера ${esc(lu.latest)}</div><div class="d">${lu.notes ? 'Что нового: ' + esc(lu.notes) + '. ' : ''}Сейчас у тебя ${esc(lu.current)}, лаунчер перезапустится сам.</div></div><div class="sp"></div>
-    <button class="btn p" data-lupdate ${luBusy !== null || busy ? 'disabled' : ''}>${luBusy !== null ? spinner + ' ' + luBusy + '%' : I.dl('#1C0B00') + 'Обновить лаунчер'}</button></div>`;
+  return alertBox('info', I.upd('#60A5FA', 22), esc(tr('a_lu_t', lu.latest)), esc(tr('a_lu_d', lu.notes, lu.current)),
+    `<button class="btn p" data-lupdate ${luBusy !== null || busy ? 'disabled' : ''}>${luBusy !== null ? spinner + ' ' + luBusy + '%' : I.dl('#1C0B00') + esc(tr('b_lu'))}</button>`);
 }
 
 function patchBanner() {
+  let out = '';
+  if (ov.catalog_error) out += alertBox('info', I.upd('#60A5FA', 22), esc(tr('a_off_t')), esc(ov.catalog_error), `<button class="btn" data-check>${esc(tr('b_retry'))}</button>`);
+  const needDcs = ov.mods.some((m) => m.touches_dcs && m.status !== 'locked');
+  if (!ov.env.dcs_found && needDcs) out = alertBox('', I.warn('#F87171'), esc(tr('a_nodcs_t')), esc(tr('a_nodcs_d')), `<button class="btn p" data-go="settings">${esc(tr('b_settings'))}</button>`) + out;
   const p = ov.patch;
-  if (!ov.env.dcs_found) {
-    return `<div class="alert"><div class="ai">${I.warn('#F87171')}</div><div><div class="t">DCS не найден</div><div class="d">Укажи папку DCS World в настройках, и лаунчер увидит твои моды.</div></div><div class="sp"></div><button class="btn p" data-go="settings">Открыть настройки</button></div>`;
+  if (p.changed || p.broken) {
+    out = alertBox('', I.warn('#F87171'), esc(p.changed ? tr('a_patch_t', p.to, p.broken) : tr('a_broken_t')), esc(tr('a_patch_d', p.changed ? p.from : '')),
+      `<button class="btn p" data-reinstall ${busy ? 'disabled' : ''}>${busy === 'all' ? spinner : I.upd('#1C0B00')}${esc(tr('b_reinstall_all'))}</button>`) + out;
   }
-  let off = '';
-  if (ov.catalog_error) {
-    off = `<div class="alert info"><div class="ai" style="background:rgba(96,165,250,.18)">${I.upd('#60A5FA', 22)}</div><div><div class="t">Не удалось проверить обновления</div><div class="d">${esc(ov.catalog_error)}</div></div><div class="sp"></div><button class="btn" data-check>Повторить</button></div>`;
-  }
-  if (!p.changed && !p.broken) return off;
-  const title = p.changed ? `Вышел патч DCS ${esc(p.to)}${p.broken ? ' — часть модов слетела' : ''}` : 'Часть модов слетела';
-  const desc = (p.changed ? `Моды ставились на ${esc(p.from)}. ` : 'Похоже, DCS обновился или прошла проверка файлов (Repair). ') +
-    'Переустановка поставит все твои моды заново, с биндами.';
-  const b = busy === 'all';
-  return `<div class="alert"><div class="ai">${I.warn('#F87171')}</div><div><div class="t">${title}</div><div class="d">${desc}</div></div><div class="sp"></div>
-    <button class="btn p" data-reinstall ${busy ? 'disabled' : ''}>${b ? spinner : I.upd('#1C0B00')}Переустановить всё</button></div>` + off;
+  return out;
 }
 
 function familyCard(f) {
   const s = famState(f.id);
-  let st, btn;
   const ids = (arr) => esc(arr.map((m) => m.id).join(','));
   const isBusy = s.ms.some((m) => m.id === busy) || busy === 'all';
-  if (s.ms.every((m) => m.status === 'locked')) { st = pill('locked'); btn = `<button class="btn s" disabled>Скоро</button>`; }
-  else if (s.broken.length) { st = pill('broken'); btn = `<button class="btn s" data-act="install" data-ids="${ids(s.broken)}" ${busy ? 'disabled' : ''}>${isBusy ? spinner : ''}Починить</button>`; }
-  else if (s.upd.length) { st = pill('update'); btn = `<button class="btn s p" data-act="install" data-ids="${ids(s.upd)}" ${busy ? 'disabled' : ''}>${isBusy ? spinner : ''}Обновить</button>`; }
-  else if (s.inst.length) { st = pill('installed'); btn = `<button class="btn s" data-fam="${esc(f.id)}">Открыть</button>`; }
-  else if (s.can.length) { st = pill('not_installed'); btn = `<button class="btn s p" data-act="install" data-ids="${ids(s.can)}" ${busy ? 'disabled' : ''}>${isBusy ? spinner : I.dl('#1C0B00')}Установить</button>`; }
-  else { st = pill(s.ms.every((m) => m.status === 'no_module') ? 'no_module' : 'no_download'); btn = `<button class="btn s" data-fam="${esc(f.id)}">Открыть</button>`; }
-  const chips = s.ms.map((m) => `<span class="mc" style="${m.status === 'no_module' ? 'opacity:.45' : ''}">${esc(m.module === 'ALL' ? 'все модули' : m.module)}</span>`).join('');
-  const ver = s.ms.length === 1 ? (s.ms[0].status === 'update' ? `${esc(s.ms[0].installed_version)} → ${esc(s.ms[0].version)}` : 'v' + esc(s.ms[0].version)) : `${s.inst.length} из ${s.ms.filter((m) => m.status !== 'no_module').length}`;
-  return `<div class="card" data-fam="${esc(f.id)}" style="${famOpen(f) ? '' : 'opacity:.5'}"><div class="glow" style="background:${G[iconKey(f)]}"></div>
+  const dis = busy ? 'disabled' : '';
+  let st, btn;
+  if (s.ms.every((m) => m.status === 'locked')) { st = pill('locked'); btn = `<button class="btn s" disabled>${esc(tr('st_locked'))}</button>`; }
+  else if (s.broken.length) { st = pill('broken'); btn = `<button class="btn s" data-act="install" data-ids="${ids(s.broken)}" ${dis}>${isBusy ? spinner : ''}${esc(tr('b_fix'))}</button>`; }
+  else if (s.upd.length) { st = pill('update'); btn = `<button class="btn s p" data-act="install" data-ids="${ids(s.upd)}" ${dis}>${isBusy ? spinner : ''}${esc(tr('b_update'))}</button>`; }
+  else if (s.inst.length) { st = pill('installed'); btn = `<button class="btn s" data-fam="${esc(f.id)}">${esc(tr('b_open'))}</button>`; }
+  else if (s.can.length) { st = pill('not_installed'); btn = `<button class="btn s p" data-act="install" data-ids="${ids(s.can)}" ${dis}>${isBusy ? spinner : I.dl('#1C0B00')}${esc(tr('b_install'))}</button>`; }
+  else { st = pill(s.ms[0] ? s.ms[0].status : 'no_download'); btn = `<button class="btn s" data-fam="${esc(f.id)}">${esc(tr('b_open'))}</button>`; }
+  const chips = s.ms.map((m) => `<span class="mc">${esc(m.module === 'ALL' ? m.module_name : m.module)}</span>`).join('');
+  const one = s.ms.length === 1 ? s.ms[0] : null;
+  const ver = one ? (one.status === 'update' ? `${esc(one.installed_version)} → ${esc(one.version)}` : 'v' + esc(one.version)) : '';
+  return `<div class="card" data-fam="${esc(f.id)}"><div class="glow" style="background:${G[iconKey(f)]}"></div>
     <div class="top">${tile(f)}<div><div class="nm">${esc(f.name)}</div><div class="ds">${esc(f.desc)}</div></div></div>
     <div class="mods">${chips}</div>
     <div class="bot"><div class="row">${st}<span class="ver">${ver}</span></div>${btn}</div></div>`;
 }
 
 function pageHome() {
-  const inst = ov.mods.filter((m) => ['installed', 'broken', 'update'].includes(m.status)).length;
   const avail = ov.mods.filter((m) => m.status !== 'locked').length;
-  return `<h1>Привет, пилот</h1><div class="sub">${avail} ${avail === 1 ? 'мод доступен' : 'модов доступно'} · ${inst} установлено</div>
-    ${launcherBanner()}
-    ${patchBanner()}
-    <div class="sec"><h2>Моды</h2></div>
-    <div class="grid">${families().map(familyCard).join('')}</div>`;
+  const inst = ov.mods.filter(isInst).length;
+  return `<h1>${esc(tr('hello'))}</h1><div class="sub">${esc(tr('avail', avail))} · ${esc(tr('installed_n', inst))}</div>
+    ${launcherBanner()}${patchBanner()}
+    <div class="sec"><h2>${esc(tr('mods'))}</h2></div>
+    <div class="grid">${ov.families.map(familyCard).join('')}</div>`;
 }
 
-function modRow(m) {
-  const dim = m.status === 'no_module' || m.status === 'no_download' || m.status === 'locked';
+function modRow(m, showTitle) {
+  const dim = ['no_module', 'no_download', 'locked'].includes(m.status);
+  const mb = m.download_size ? (m.download_size / 1048576).toFixed(1) : '';
   const sub = {
-    installed: `Установлен v${esc(m.installed_version || m.version)}${m.installed_dcs_version ? ' · на DCS ' + esc(m.installed_dcs_version) : ''}`,
-    update: `Установлен ${esc(m.installed_version)} · есть ${esc(m.version)}`,
-    broken: 'Файлы мода в DCS сброшены (патч или Repair). Нужна переустановка.',
-    not_installed: `Модуль найден в DCS${m.download_size ? ' · ' + (m.download_size / 1048576).toFixed(1) + ' МБ' : ''}`,
-    no_module: 'Модуля нет в твоём DCS',
-    no_download: 'Не удалось получить список модов с GitHub. Проверь интернет.',
-    locked: 'Скоро будет доступен в лаунчере',
+    installed: tr('sub_installed', m.installed_version || m.version, m.installed_dcs_version),
+    update: tr('sub_update', m.installed_version, m.version),
+    broken: tr('sub_broken'), not_installed: tr('sub_not_installed', mb),
+    no_module: tr('sub_no_module'), no_download: tr('sub_no_download'), locked: tr('sub_locked'),
   }[m.status];
   const b = busy === m.id || busy === 'all';
   const dis = busy ? 'disabled' : '';
+  const btn = (act, cls, label, icon = '') => `<button class="btn s ${cls}" data-act="${act}" data-ids="${esc(m.id)}" ${dis}>${b && act === 'install' ? spinner : icon}${esc(tr(label))}</button>`;
   let actions = '';
-  if (m.status === 'installed') actions = `<button class="btn s g" data-act="install" data-ids="${esc(m.id)}" ${dis}>${b ? spinner : ''}Переустановить</button><button class="btn s g danger" data-act="uninstall" data-ids="${esc(m.id)}" ${dis}>Удалить</button>`;
-  else if (m.status === 'update') actions = `<button class="btn s p" data-act="install" data-ids="${esc(m.id)}" ${dis}>${b ? spinner : ''}Обновить</button><button class="btn s g danger" data-act="uninstall" data-ids="${esc(m.id)}" ${dis}>Удалить</button>`;
-  else if (m.status === 'broken') actions = `<button class="btn s p" data-act="install" data-ids="${esc(m.id)}" ${dis}>${b ? spinner : ''}Починить</button><button class="btn s g danger" data-act="uninstall" data-ids="${esc(m.id)}" ${dis}>Удалить</button>`;
-  else if (m.status === 'not_installed') actions = `<button class="btn s p" data-act="install" data-ids="${esc(m.id)}" ${dis}>${b ? spinner : I.dl('#1C0B00')}Установить</button>`;
+  if (m.status === 'installed') actions = btn('install', 'g', 'b_reinstall') + btn('uninstall', 'g danger', 'b_remove');
+  else if (m.status === 'update') actions = btn('install', 'p', 'b_update') + btn('uninstall', 'g danger', 'b_remove');
+  else if (m.status === 'broken') actions = btn('install', 'p', 'b_fix') + btn('uninstall', 'g danger', 'b_remove');
+  else if (m.status === 'not_installed') actions = btn('install', 'p', 'b_install', I.dl('#1C0B00'));
   return `<div class="mrow ${dim ? 'dim' : ''}"><div class="heli">${I.bigheli(dim ? '#5B6678' : '#AAB4C3')}</div>
-    <div><div class="n">${esc(m.module === 'ALL' ? m.title : m.module_name)}</div><div class="sb">${sub}</div></div>
+    <div><div class="n">${esc(showTitle || m.module === 'ALL' ? m.title : m.module_name)}</div><div class="sb">${esc(sub)}</div></div>
     <div class="r">${pill(m.status)}${actions}</div></div>`;
 }
 
@@ -212,158 +236,198 @@ function pageFamily(fid) {
   const s = famState(fid);
   const todo = [...s.broken, ...s.can];
   const touches = s.ms.some((m) => m.touches_dcs);
-  const vers = [...new Set(s.ms.map((m) => m.version))].join(', ');
-  return `<div class="crumb"><a data-go="home">Моды</a> / <b>${esc(f.name)}</b></div>
+  const m0 = s.ms[0];
+  const kv = (k, v) => `<div class="kv">${esc(k)}<b>${v}</b></div>`;
+  const target = touches ? `${ov.env.dcs_path} + ${ov.env.saved_games}` : ov.env.saved_games;
+  return `<div class="crumb"><a data-go="home">${esc(tr('mods'))}</a> / <b>${esc(f.name)}</b></div>
     <div class="hero">${tile(f, 48)}
       <div style="flex:1"><h1>${esc(f.name)}</h1><div class="sub" style="font-size:15px">${esc(f.desc)}</div>
-      <div class="meta"><span>Версия ${esc(vers)}</span><span>${touches ? 'Меняет файлы DCS' : 'Меняет только Saved Games'}</span></div></div>
-      ${todo.length ? `<button class="btn p" style="height:46px" data-act="install" data-ids="${esc(todo.map((m) => m.id).join(','))}" ${busy ? 'disabled' : ''}>${I.dl('#1C0B00')}Установить для всех модулей (${todo.length})</button>` : ''}
+      <div class="meta"><span>${esc(tr('info_version'))} ${esc(m0 ? m0.version : '')}</span><span>${esc(touches ? tr('changes_dcs') : tr('changes_sg'))}</span>${m0 && m0.changelog ? `<span>${esc(m0.changelog)}</span>` : ''}</div></div>
+      ${todo.length ? `<button class="btn p" style="height:46px" data-act="install" data-ids="${esc(todo.map((m) => m.id).join(','))}" ${busy ? 'disabled' : ''}>${I.dl('#1C0B00')}${esc(tr('b_install'))}</button>` : ''}
     </div>
-    <div class="cols"><div class="list">${s.ms.map(modRow).join('')}</div>
+    <div class="cols"><div class="list">${s.ms.map((m) => modRow(m)).join('')}</div>
       <div><div class="panel">
-        <div class="kv">Автор<b>HyperWest Mods</b></div>
-        <div class="kv">Онлайн-серверы<b style="color:${touches ? 'var(--warn)' : 'var(--ok)'}">${touches ? 'может не пройти IC' : 'IC чистый'}</b></div>
-        ${s.ms.filter((m) => m.package_dir).map((m) => `<div class="kv">${esc(m.title)}<b><a style="cursor:pointer;color:var(--mut)" data-open="${esc(m.package_dir)}">файлы мода</a></b></div>`).join('')}
+        ${kv(tr('info_author'), 'HyperWest Mods')}
+        ${kv(tr('info_online'), `<span style="color:${touches ? 'var(--warn)' : 'var(--ok)'}">${esc(touches ? tr('ic_bad') : tr('ic_ok'))}</span>`)}
+        ${kv(tr('info_source'), `<a class="lnk" data-open="${esc(ov.repo_url)}/releases">GitHub · HyperWest Mods</a>`)}
+        ${kv(tr('info_files'), m0 && m0.package_dir ? `<a class="lnk" data-open="${esc(m0.package_dir)}" title="${esc(m0.package_dir)}">${esc(tr('open'))}</a>` : `<span style="color:var(--dim)">${esc(tr('not_downloaded'))}</span>`)}
+        ${kv(tr('info_target'), `<a class="lnk" data-open="${esc(ov.env.saved_games)}" title="${esc(target)}">${esc(touches ? 'DCS + Saved Games' : 'Saved Games\\DCS')}</a>`)}
       </div></div>
     </div>`;
 }
 
 function pageMyMods() {
-  const ms = ov.mods.filter((m) => ['installed', 'broken', 'update'].includes(m.status));
-  return `<h1>Мои моды</h1><div class="sub">${ms.length ? 'Что сейчас стоит в твоём DCS' : 'Пока ничего не установлено'}</div>
+  const ms = ov.mods.filter(isInst);
+  return `<h1>${esc(tr('my_t'))}</h1><div class="sub">${esc(ms.length ? tr('my_some') : tr('my_none'))}</div>
     ${patchBanner()}
-    <div class="list" style="margin-top:22px">${ms.map((m) => modRow(m).replace('<div class="n">' + esc(m.module === 'ALL' ? m.title : m.module_name), '<div class="n">' + esc(m.title))).join('')}</div>`;
+    <div class="list" style="margin-top:22px">${ms.map((m) => modRow(m, true)).join('')}</div>`;
 }
 
 function pageUpdates() {
   const ms = ov.mods.filter((m) => m.status === 'update');
-  return `<h1>Обновления</h1><div class="sub">${ms.length ? 'Для этих модов вышла новая версия' : 'Все установленные моды последней версии'}</div>
+  return `<h1>${esc(tr('upd_t'))}</h1><div class="sub">${esc(ms.length ? tr('upd_some') : tr('upd_none'))}</div>
+    ${launcherBanner()}
     <div style="margin-top:18px;display:flex;gap:10px">
-      <button class="btn" data-check ${busy ? 'disabled' : ''}>${I.upd('#EEF2F8')}Проверить обновления</button>
-      ${ms.length ? `<button class="btn p" data-act="install" data-ids="${esc(ms.map((m) => m.id).join(','))}" ${busy ? 'disabled' : ''}>Обновить всё (${ms.length})</button>` : ''}
+      <button class="btn" data-check ${busy ? 'disabled' : ''}>${I.upd('#EEF2F8')}${esc(tr('b_check'))}</button>
+      ${ms.length ? `<button class="btn p" data-act="install" data-ids="${esc(ms.map((m) => m.id).join(','))}" ${busy ? 'disabled' : ''}>${esc(tr('b_update_all', ms.length))}</button>` : ''}
     </div>
-    <div class="list" style="margin-top:22px">${ms.map((m) => modRow(m).replace('<div class="n">' + esc(m.module === 'ALL' ? m.title : m.module_name), '<div class="n">' + esc(m.title))).join('')}</div>`;
+    <div class="list" style="margin-top:22px">${ms.map((m) => modRow(m, true)).join('')}</div>`;
 }
 
-function pageModules() {
-  const mods = {};
-  ov.mods.forEach((m) => { if (m.module !== 'ALL') (mods[m.module] ||= { name: m.module_name, found: m.status !== 'no_module', list: [] }).list.push(m); });
-  return `<h1>Модули DCS</h1><div class="sub">Для каких вертолётов есть моды и что у тебя установлено</div>
-    <div class="list" style="margin-top:22px">${Object.values(mods).map((x) => `<div class="mrow ${x.found ? '' : 'dim'}"><div class="heli">${I.bigheli('#AAB4C3')}</div>
-      <div><div class="n">${esc(x.name)}</div><div class="sb">${x.found ? 'Найден в DCS' : 'Нет в твоём DCS'} · модов: ${x.list.length}</div></div>
-      <div class="r">${x.list.map((m) => `<span class="mc">${esc(m.title)}</span>`).join('')}</div></div>`).join('')}</div>`;
+// path fields (setup and settings)
+function pathField(key, label, val, ok, okText, badText) {
+  return `<div class="field"><label>${esc(label)}</label>
+    <div class="in"><input id="f_${key}" data-path="${key}" value="${esc(val)}" spellcheck="false"><button class="btn" data-browse="${key}">${esc(tr('b_browse'))}</button></div>
+    <div class="hint ${ok ? 'ok' : 'bad'}">${esc(ok ? okText : badText)}</div></div>`;
 }
 
 function pageSettings() {
-  const s = ov.settings, e = ov.env;
-  const field = (key, label, val, auto, ok, okText, badText) => `<div class="field"><label>${label}</label>
-    <div class="in"><input id="f_${key}" value="${esc(val)}" placeholder="${esc(auto ? 'Авто: ' + auto : 'Не найдено')}"><button class="btn" data-browse="${key}">Обзор…</button></div>
-    <div class="hint ${ok ? 'ok' : 'bad'}">${ok ? okText : badText}</div></div>`;
-  return `<h1>Настройки</h1><div class="sub">Пустое поле = лаунчер ищет сам</div>
+  const s = wiz ? wiz.s : ov.settings, c = wiz ? wiz.chk : null;
+  return `<h1>${esc(tr('set_t'))}</h1><div class="sub">${esc(tr('set_sub'))}</div>
     <div class="form">
-      ${field('dcs_path', 'Папка DCS World', s.dcs_path, e.dcs_path, e.dcs_found, `Найдено: ${esc(e.dcs_path)} · DCS ${esc(e.version)} · ${esc(e.edition)}`, 'DCS не найден, укажи папку вручную (там, где лежит папка bin)')}
-      ${field('saved_games', 'Папка Saved Games\\DCS', s.saved_games, e.saved_games, e.sg_found, `Найдено: ${esc(e.saved_games)}`, 'Папка не найдена. Запусти DCS один раз или укажи её вручную')}
-      <div><button class="btn p" data-save>Сохранить</button></div>
-      <div class="field" style="margin-top:12px"><label>Версия лаунчера</label>
+      ${pathField('mods_base', tr('f_mods'), s.mods_base, c ? c.mods_ok : true, tr('f_mods_hint', c ? c.mods_dir : ov.mods_dir), tr('f_mods_bad'))}
+      ${pathField('saved_games', tr('f_sg'), s.saved_games, c ? c.sg_ok : ov.env.sg_found, tr('f_sg_ok'), tr('f_sg_bad'))}
+      ${pathField('dcs_path', tr('f_dcs'), s.dcs_path, c ? c.dcs_ok : ov.env.dcs_found, tr('f_dcs_ok', c ? c.dcs_version : ov.env.version), tr('f_dcs_bad'))}
+      <div><button class="btn p" data-save>${esc(tr('b_save'))}</button></div>
+      <div class="field" style="margin-top:12px"><label>${esc(tr('set_lang'))}</label>
+        <div class="in" style="gap:8px">${['en', 'uk', 'ru'].map((l) => `<button class="btn ${LANG === l ? 'p' : ''}" data-lang="${l}">${FLAGS[l]} ${{ en: 'English', uk: 'Українська', ru: 'Русский' }[l]}</button>`).join('')}</div></div>
+      <div class="field" style="margin-top:12px"><label>${esc(tr('set_ver'))}</label>
         <div class="in" style="align-items:center;gap:12px"><b>${esc(ov.launcher_version)}</b>
-        <span class="hint ${lu && lu.available ? 'bad' : 'ok'}" style="margin:0">${lu ? (lu.error ? esc(lu.error) : lu.available ? 'есть новая ' + esc(lu.latest) : 'актуальная') : ''}</span>
+        <span class="hint ${lu && (lu.available || lu.error) ? 'bad' : 'ok'}" style="margin:0">${lu ? esc(lu.error ? lu.error : lu.available ? tr('lu_new', lu.latest) : tr('lu_actual')) : ''}</span>
         <span class="sp"></span>
-        ${lu && lu.available ? `<button class="btn p" data-lupdate ${luBusy !== null ? 'disabled' : ''}>Обновить лаунчер</button>` : `<button class="btn" data-lcheck>Проверить</button>`}</div></div>
+        ${lu && lu.available ? `<button class="btn p" data-lupdate ${luBusy !== null ? 'disabled' : ''}>${luBusy !== null ? spinner + ' ' + luBusy + '%' : esc(tr('b_lu'))}</button>` : `<button class="btn" data-lcheck>${esc(tr('b_lcheck'))}</button>`}</div></div>
     </div>`;
 }
 
+// ------------------------------------------------------------ first-run setup
+const WSTEPS = 4;
+function renderWizard() {
+  const w = wiz, s = w.s, c = w.chk || {};
+  let body = '';
+  if (w.step === 1) body = `<h2>${esc(tr('w1_t'))}</h2><div class="d">${esc(tr('w1_d'))}</div>` + pathField('mods_base', tr('f_mods'), s.mods_base, c.mods_ok, tr('f_mods_hint', c.mods_dir || ''), tr('f_mods_bad'));
+  if (w.step === 2) body = `<h2>${esc(tr('w2_t'))}</h2><div class="d">${esc(tr('w2_d'))}</div>` + pathField('saved_games', tr('f_sg'), s.saved_games, c.sg_ok, tr('f_sg_ok'), tr('f_sg_bad'));
+  if (w.step === 3) body = `<h2>${esc(tr('w3_t'))}</h2><div class="d">${esc(tr('w3_d'))}</div>` + pathField('dcs_path', tr('f_dcs'), s.dcs_path, c.dcs_ok, tr('f_dcs_ok', c.dcs_version), tr('f_dcs_bad'));
+  if (w.step === 4) body = `<h2>${esc(tr('w4_t'))}</h2><div class="d">${esc(tr('w4_d'))}</div><div class="panel sum">
+      <div class="kv">${esc(tr('f_mods'))}<b title="${esc(c.mods_dir)}">${esc(c.mods_dir)}</b></div>
+      <div class="kv">${esc(tr('f_sg'))}<b title="${esc(s.saved_games)}">${esc(s.saved_games)}</b></div>
+      <div class="kv">${esc(tr('f_dcs'))}<b title="${esc(s.dcs_path)}">${esc(s.dcs_path)}${c.dcs_version ? ' · ' + esc(c.dcs_version) : ''}</b></div></div>`;
+  const okStep = w.step === 1 ? c.mods_ok : w.step === 2 ? c.sg_ok : w.step === 3 ? c.dcs_ok : true;
+  return `<div class="wiz"><div class="wbox">
+    <h1>${esc(tr('w_title'))}</h1><div class="sub">${esc(tr('w_sub'))}</div>
+    <div class="wsteps">${Array.from({ length: WSTEPS }, (_, i) => `<div class="${i < w.step ? 'on' : ''}"></div>`).join('')}</div>
+    <div class="sub" style="margin:-10px 0 14px;font-size:12px">${esc(tr('w_step', w.step, WSTEPS))}</div>
+    ${body}
+    <div class="wnav">${w.step > 1 ? `<button class="btn" data-wback>${esc(tr('w_back'))}</button>` : ''}<span class="sp"></span>
+      ${w.step < WSTEPS ? `<button class="btn p" data-wnext ${okStep ? '' : 'disabled'}>${esc(tr('w_next'))}</button>` : `<button class="btn p" data-wfinish>${esc(tr('w_finish'))}</button>`}</div>
+  </div></div>`;
+}
+
+async function wizCheck() {
+  wiz.chk = await call('check_paths', { settings: wiz.s });
+}
+
+async function startWizard() {
+  const s = await call('setup_defaults');
+  wiz = { step: 1, s, chk: null };
+  await wizCheck();
+  render();
+}
+
+// ------------------------------------------------------------ render
 function render() {
   if (!ov) return;
   renderTop();
   renderSide();
   const p = page.name;
-  $('main').innerHTML = p === 'family' ? pageFamily(page.id) : p === 'settings' ? pageSettings() : p === 'mymods' ? pageMyMods() : p === 'modules' ? pageModules() : p === 'updates' ? pageUpdates() : pageHome();
+  $('main').innerHTML = p === 'family' ? pageFamily(page.id) : p === 'settings' ? pageSettings() : p === 'mymods' ? pageMyMods() : p === 'updates' ? pageUpdates() : pageHome();
+  const old = document.querySelector('.wiz');
+  if (old) old.remove();
+  if (wiz && wiz.first) document.querySelector('.win').insertAdjacentHTML('beforeend', renderWizard());
 }
 
-// ------------------------------------------------------------ clicks
+// typing in a path field: re-check paths (setup and settings)
+document.addEventListener('input', async (ev) => {
+  const k = ev.target.dataset && ev.target.dataset.path;
+  if (!k) return;
+  if (!wiz) wiz = { s: { ...ov.settings }, chk: null };
+  wiz.s[k] = ev.target.value.trim();
+  clearTimeout(document.ih);
+  document.ih = setTimeout(async () => {
+    const pos = ev.target.selectionStart;
+    await wizCheck(); render();
+    const el = $('f_' + k); if (el) { el.focus(); el.setSelectionRange(pos, pos); }
+  }, 400);
+});
+
 document.addEventListener('click', async (ev) => {
-  const el = ev.target.closest('[data-act],[data-go],[data-fam],[data-reinstall],[data-save],[data-browse],[data-open],[data-check],[data-lupdate],[data-lcheck]');
+  const el = ev.target.closest('[data-act],[data-go],[data-fam],[data-reinstall],[data-save],[data-browse],[data-open],[data-check],[data-lupdate],[data-lcheck],[data-lang],[data-wnext],[data-wback],[data-wfinish]');
   if (!el || el.disabled) return;
   ev.stopPropagation();
-  if (el.dataset.act) return act(el.dataset.ids.split(','), el.dataset.act);
+  const d = el.dataset;
+  if (d.lang) return setLang(d.lang);
+  if (d.act) return act(d.ids.split(','), d.act);
   if (el.hasAttribute('data-reinstall')) return reinstallAll();
   if (el.hasAttribute('data-check')) return checkUpdates(true);
-  if (el.hasAttribute('data-lcheck')) { await checkLauncher(); render(); return toast(lu.error || (lu.available ? 'Есть новая версия ' + lu.latest : 'Лаунчер актуальный.'), !!lu.error); }
+  if (el.hasAttribute('data-lcheck')) { await checkLauncher(); render(); return toast(lu.error || (lu.available ? tr('t_lu_new', lu.latest) : tr('t_lu_ok')), !!lu.error); }
   if (el.hasAttribute('data-lupdate')) return updateLauncher();
-  if (el.dataset.go) { page = { name: el.dataset.go }; return render(); }
-  if (el.dataset.fam) { page = { name: 'family', id: el.dataset.fam }; return render(); }
-  if (el.dataset.open) { return call('open_folder', { path: el.dataset.open }).catch((e) => toast(String(e), true)); }
-  if (el.dataset.browse) {
+  if (el.hasAttribute('data-wnext')) { wiz.step++; return render(); }
+  if (el.hasAttribute('data-wback')) { wiz.step--; return render(); }
+  if (d.go) { page = { name: d.go }; if (!(wiz && wiz.first)) wiz = null; return render(); }
+  if (d.fam) { page = { name: 'family', id: d.fam }; if (!(wiz && wiz.first)) wiz = null; return render(); }
+  if (d.open) return call('open_path', { path: d.open }).catch((e) => toast(String(e), true));
+  if (d.browse) {
     if (!T || !T.dialog) return;
-    const dir = await T.dialog.open({ directory: true });
-    if (dir) $('f_' + el.dataset.browse).value = dir;
+    if (!wiz) wiz = { s: { ...ov.settings }, chk: null };
+    const cur = wiz.s[d.browse];
+    const dir = await T.dialog.open({ directory: true, defaultPath: cur || undefined });
+    if (dir) { wiz.s[d.browse] = dir; await wizCheck(); render(); }
     return;
   }
-  if (el.hasAttribute('data-save')) {
-    const settings = { dcs_path: $('f_dcs_path').value.trim(), saved_games: $('f_saved_games').value.trim() };
-    try { ov = await call('save_settings', { settings }); render(); toast('Сохранено.'); } catch (e) { toast(String(e), true); }
+  if (el.hasAttribute('data-save') || el.hasAttribute('data-wfinish')) {
+    const s = { ...(wiz ? wiz.s : ov.settings), lang: LANG, setup_done: true };
+    try {
+      ov = await call('save_settings', { settings: s });
+      const first = wiz && wiz.first;
+      wiz = null; render();
+      toast(tr('t_saved'));
+      if (first) checkUpdates(false);
+    } catch (e) { toast(String(e), true); }
   }
 });
 
 // ------------------------------------------------------------ start
-async function checkLauncher() {
-  if (!T) { lu = { current: '0.3.1', latest: '0.3.2', available: true, notes: '', error: '' }; return; }
-  try { lu = await call('launcher_update_info'); } catch (e) { lu = { available: false, error: String(e) }; }
-}
-
-async function updateLauncher() {
-  if (busy || luBusy !== null) return;
-  luBusy = 0; render();
-  try { await call('launcher_update_apply'); }
-  catch (e) { luBusy = null; render(); toast(String(e), true); }
-}
-if (T) T.event.listen('launcher_progress', (e) => { luBusy = e.payload; render(); });
-
-async function checkUpdates(loud) {
-  try {
-    const o = await call('check_updates');
-    if (!busy) { ov = o; render(); }
-    if (loud) {
-      const n = ov.mods.filter((m) => m.status === 'update').length;
-      toast(ov.catalog_error ? ov.catalog_error : n ? `Есть обновления: ${n}` : 'Все моды последней версии.', !!ov.catalog_error);
-    }
-  } catch (e) { if (loud) toast(String(e), true); }
-}
-
 (async () => {
-  try { ov = await call('get_overview'); render(); }
-  catch (e) { $('main').innerHTML = `<h1>Ошибка</h1><div class="sub">${esc(e)}</div>`; return; }
-  checkUpdates(false);
-  checkLauncher().then(render);
+  try { ov = await call('get_overview'); }
+  catch (e) { $('main').innerHTML = `<h1>Error</h1><div class="sub">${esc(e)}</div>`; return; }
+  LANG = ov.settings.lang || ((navigator.language || 'en').startsWith('uk') ? 'uk' : (navigator.language || '').startsWith('ru') ? 'ru' : 'en');
+  document.documentElement.lang = LANG;
+  if (!ov.settings.setup_done) {
+    if (T) await call('set_lang', { lang: LANG });
+    const s = await call('setup_defaults');
+    wiz = { step: 1, s, chk: null, first: true };
+    await wizCheck();
+  }
+  render();
+  if (!wiz) checkUpdates(false);
+  checkLauncher().then(() => { if (!busy) render(); });
   setInterval(() => { checkUpdates(false); checkLauncher().then(() => { if (!busy) render(); }); }, 30 * 60 * 1000);
 })();
 
 // ------------------------------------------------------------ demo data (browser preview only)
-function demo(cmd) {
+function demo(cmd, args) {
   const d = demo.data ||= {
     env: { dcs_path: 'E:\\Games\\DCS World', saved_games: 'C:\\Users\\pilot\\Saved Games\\DCS', dcs_found: true, sg_found: true, version: '2.9.22.1234', edition: 'Steam' },
-    settings: { dcs_path: '', saved_games: '' }, catalog_error: '', launcher_version: '0.2.0',
-    families: [
-      { id: 'ipad', name: 'iPad', icon: 'ipad', desc: 'Планшет в кабине: оружие, карта, чек-листы' },
-      { id: 'map', name: 'Карта', icon: 'map', desc: 'Лёгкая карта вместо F10, монитор и VR' },
-      { id: 'hover', name: 'Hover', icon: 'hover', desc: 'Помощник висения' },
-      { id: 'pylons', name: 'Подвесы', icon: 'pylon', desc: 'Новые варианты подвески: 3×M260' },
-      { id: 'fps', name: 'FPS кабины', icon: 'fps', desc: 'Облегчённая кабина: больше кадров в VR' },
-      { id: 'fonts', name: 'Шрифты', icon: 'fonts', desc: 'Тонкие шрифты на экранах и в IHADSS' }],
-    mods: [
-      ['oh58d-tablet', 'ipad', 'OH-58D', 'OH-58D Kiowa Warrior', 'iPad для OH-58D', '14', 'update', true],
-      ['ah64d-tablet', 'ipad', 'AH-64D', 'AH-64D Apache', 'iPad для AH-64D', '19', 'no_module', true],
-      ['mi24-tablet', 'ipad', 'Mi-24P', 'Mi-24P Hind', 'iPad + HUD для Mi-24P', '3.4', 'not_installed', true],
-      ['litemap', 'map', 'ALL', 'Любой модуль', 'LiteMap (PvE)', '0.45', 'installed', false],
-      ['hover-oh58', 'hover', 'OH-58D', 'OH-58D Kiowa Warrior', 'Hover OH-58', '1.0', 'installed', false],
-      ['oh58d-rockets', 'pylons', 'OH-58D', 'OH-58D Kiowa Warrior', '3×M260 для OH-58D', '1.0', 'not_installed', true],
-      ['oh58d-fps', 'fps', 'OH-58D', 'OH-58D Kiowa Warrior', 'FPS-кабина OH-58D', '1.0', 'broken', true],
-      ['ah64d-thinfonts', 'fonts', 'AH-64D', 'AH-64D Apache', 'Тонкие шрифты AH-64D', '1.0', 'no_module', true],
-    ].map(([id, family, module, module_name, title, version, status0, touches_dcs]) => { const status = id === 'litemap' ? status0 : 'locked'; return { id, family, module, module_name, title, version, status, touches_dcs,
-      installed_version: status === 'update' ? '13c' : status === 'installed' || status === 'broken' ? version : '', changelog: '', download_size: 1700000, installed_dcs_version: status === 'broken' ? '2.9.21' : status === 'installed' ? '2.9.22.1234' : '', package_dir: '' }; }),
-    patch: { changed: true, from: '2.9.21', to: '2.9.22.1234', broken: 1 },
+    settings: { dcs_path: 'E:\\Games\\DCS World', saved_games: 'C:\\Users\\pilot\\Saved Games\\DCS', mods_base: 'D:\\Games', lang: '', setup_done: !location.hash.includes('setup') },
+    mods_dir: 'D:\\Games\\HyperWest Mods', catalog_error: '', launcher_version: '0.3.7', repo_url: 'https://github.com/HyperWestProd/hyperwest-mods',
+    families: [{ id: 'map', name: 'Карта', icon: 'map', desc: 'Лёгкая карта вместо F10: монитор и VR, любой модуль' }],
+    mods: [{ id: 'litemap', family: 'map', module: 'ALL', module_name: 'Любой модуль', title: 'LiteMap (PvE)', version: '0.45', touches_dcs: false,
+      status: location.hash.includes('upd') ? 'update' : 'installed', installed_version: location.hash.includes('upd') ? '0.27' : '0.45', installed_dcs_version: '2.9.22.1234',
+      package_dir: 'D:\\Games\\HyperWest Mods\\packages\\litemap\\0.45', source_url: '', changelog: 'LiteMap 0.45, сборка PvE.', download_size: 4100000 }],
+    patch: { changed: false, from: '', to: '2.9.22.1234', broken: 0 },
   };
-  if (cmd === 'check_updates') return new Promise((r) => setTimeout(() => r(d), 300));
+  if (cmd === 'setup_defaults') return Promise.resolve({ ...d.settings, mods_base: 'C:\\Users\\pilot\\Documents' });
+  if (cmd === 'check_paths') return Promise.resolve({ dcs_ok: true, dcs_version: '2.9.22.1234', sg_ok: true, mods_ok: true, mods_dir: (args.settings.mods_base || '') + '\\HyperWest Mods' });
+  if (cmd === 'launcher_update_info') return Promise.resolve({ current: '0.3.7', latest: '0.3.8', available: location.hash.includes('lu'), notes: 'Новые языки', error: '' });
   if (cmd === 'run_action') return new Promise((r) => setTimeout(() => r(d), 800));
   return Promise.resolve(d);
 }

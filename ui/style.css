@@ -86,3 +86,21 @@ h1{font-size:26px;font-weight:700;letter-spacing:-.02em}
 .toast.bad{border-color:rgba(248,113,113,.5)}
 .spin{width:14px;height:14px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:sp .8s linear infinite}
 @keyframes sp{to{transform:rotate(360deg)}}
+.langs{display:flex;gap:4px;margin-left:12px}
+.langs button{display:grid;place-items:center;width:34px;height:28px;border-radius:8px;border:1px solid transparent;background:none;opacity:.5}
+.langs button:hover{opacity:.85}
+.langs button.on{opacity:1;border-color:var(--line);background:var(--card)}
+.langs svg{display:block;border-radius:2px}
+.wiz{position:absolute;inset:48px 0 0 0;display:grid;place-items:center;background:radial-gradient(800px 400px at 70% 10%,rgba(255,138,61,.10),transparent),var(--bg);z-index:5}
+.wbox{width:720px;max-width:calc(100% - 48px);background:var(--card);border:1px solid var(--line);border-radius:22px;padding:30px 32px}
+.wbox h1{font-size:24px}
+.wsteps{display:flex;gap:6px;margin:18px 0 22px}
+.wsteps div{flex:1;height:4px;border-radius:4px;background:var(--line)}
+.wsteps div.on{background:var(--acc)}
+.wbox h2{font-size:18px;margin-bottom:6px}
+.wbox .d{color:var(--mut);font-size:13.5px;line-height:1.5;margin-bottom:16px}
+.wnav{display:flex;gap:10px;margin-top:26px}
+.sum{display:flex;flex-direction:column;gap:10px}
+.sum .kv b{max-width:70%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+a.lnk{color:var(--acc);cursor:pointer;text-decoration:none}
+a.lnk:hover{text-decoration:underline}

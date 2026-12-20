@@ -1,18 +1,19 @@
 <!DOCTYPE html>
-<html lang="ru">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>HyperWest Mods · лаунчер</title>
+<title>HyperWest Mods Launcher</title>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <div class="win">
   <div class="tb">
     <div class="logo">HW</div>
-    <div class="brand">HyperWest Mods <span>· лаунчер</span></div>
+    <div class="brand">HyperWest Mods <span id="brandSub">· launcher</span></div>
     <div class="sp"></div>
-    <div class="chip" id="dcsChip"><div class="dot"></div><span>DCS …</span></div>
+    <div class="chip" id="dcsChip"></div>
+    <div class="langs" id="langs"></div>
   </div>
   <div class="body">
     <nav class="side" id="side"></nav>
@@ -20,11 +21,12 @@
   </div>
 </div>
 <div class="logbox" id="logbox">
-  <div class="loghead"><b>Журнал</b><span class="sp"></span><button class="btn s g" id="logClose">Скрыть</button></div>
+  <div class="loghead"><b id="logTitle">Log</b><span class="sp"></span><button class="btn s g" id="logClose">Hide</button></div>
   <pre id="log"></pre>
 </div>
 <div class="toast" id="toast"></div>
 <script src="icons.js"></script>
+<script src="i18n.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
