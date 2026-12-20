@@ -29,7 +29,9 @@ jobs:
 
       - name: Set version (0.3.<build number>)
         shell: bash
-        run: echo "{\"version\": \"0.3.${{ github.run_number }}\"}" > version.json
+        run: |
+          echo "{\"version\": \"0.3.${{ github.run_number }}\"}" > version.json
+          cat version.json
 
       - name: Build
         run: npx tauri build --config version.json
