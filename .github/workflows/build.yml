@@ -27,8 +27,12 @@ jobs:
       - name: Install Tauri CLI
         run: npm install
 
+      - name: Set version (0.3.<build number>)
+        shell: bash
+        run: echo "{\"version\": \"0.3.${{ github.run_number }}\"}" > version.json
+
       - name: Build
-        run: npx tauri build
+        run: npx tauri build --config version.json
 
       - name: Collect files
         shell: bash
@@ -36,6 +40,11 @@ jobs:
           mkdir out
           cp src-tauri/target/release/hyperwest-launcher.exe out/HyperWestLauncher.exe
           cp src-tauri/target/release/bundle/nsis/*.exe out/HyperWestLauncher-Setup.exe
+          V="0.3.${{ github.run_number }}"
+          SHA=$(sha256sum out/HyperWestLauncher.exe | cut -d' ' -f1)
+          MSG=$(git log -1 --pretty=%s | sed 's/"/\\"/g')
+          printf '{\n  "version": "%s",\n  "url": "https://github.com/%s/releases/download/dev-build/HyperWestLauncher.exe",\n  "sha256": "%s",\n  "notes": "%s"\n}\n' "$V" "$GITHUB_REPOSITORY" "$SHA" "$MSG" > out/latest.json
+          cat out/latest.json
 
       - uses: actions/upload-artifact@v4
         with:
@@ -48,7 +57,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release delete dev-build --yes --cleanup-tag || true
-          gh release create dev-build out/HyperWestLauncher.exe out/HyperWestLauncher-Setup.exe \
+          gh release create dev-build out/HyperWestLauncher.exe out/HyperWestLauncher-Setup.exe out/latest.json \
             --prerelease --target "$GITHUB_SHA" \
-            --title "Тестовая сборка (последняя)" \
+            --title "HyperWest Launcher 0.3.${{ github.run_number }}" \
             --notes "Собрано автоматически из последнего изменения. HyperWestLauncher.exe можно запускать сразу, без установки."

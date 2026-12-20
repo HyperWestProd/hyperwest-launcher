@@ -6,6 +6,8 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 let ov = null;            // overview from Rust
 let page = { name: 'home' };
 let busy = null;          // mod id (or 'all') being worked on
+let lu = null;            // launcher update info
+let luBusy = null;        // null or download percent
 
 // ------------------------------------------------------------ backend
 async function call(cmd, args) {
@@ -21,9 +23,12 @@ const ST = {
   not_installed: ['no', 'Не установлен'],
   no_module: ['no', 'Нет модуля'],
   no_download: ['no', 'Нет связи'],
+  locked: ['no', 'Скоро'],
 };
 const pill = (s) => `<span class="pill ${ST[s][0]}">${ST[s][1]}</span>`;
 const fam = (id) => ov.families.find((f) => f.id === id);
+const famOpen = (f) => modsOf(f.id).some((m) => m.status !== 'locked');
+const families = () => [...ov.families.filter(famOpen), ...ov.families.filter((f) => !famOpen(f))];
 const modsOf = (fid) => ov.mods.filter((m) => m.family === fid);
 const iconKey = (f) => (I[f.icon] ? f.icon : 'ipad');
 const tile = (f, size = 26) => `<div class="tile" style="background:${G[iconKey(f)]}">${I[iconKey(f)]('#fff', size)}</div>`;
@@ -121,8 +126,14 @@ function renderSide() {
     nav('updates', 'upd', 'Обновления', updN ? `<span class="b" style="background:var(--acc)">${updN}</span>` : '') +
     nav('modules', 'heli', 'Модули DCS') +
     `<div class="sh">Моды</div>` +
-    ov.families.map((f) => `<button class="mini ${page.name === 'family' && page.id === f.id ? 'on' : ''}" data-fam="${esc(f.id)}"><div class="mi" style="background:${G[iconKey(f)]}">${I[iconKey(f)]('#fff', 15)}</div>${esc(f.name)}</button>`).join('') +
-    `<div class="foot">${nav('settings', 'gear', 'Настройки')}Лаунчер ${esc(ov.launcher_version)} · Этап 2</div>`;
+    families().map((f) => `<button class="mini ${page.name === 'family' && page.id === f.id ? 'on' : ''}" data-fam="${esc(f.id)}"><div class="mi" style="background:${G[iconKey(f)]};${famOpen(f) ? '' : 'opacity:.4'}">${I[iconKey(f)]('#fff', 15)}</div>${esc(f.name)}</button>`).join('') +
+    `<div class="foot">${nav('settings', 'gear', 'Настройки')}Лаунчер ${esc(ov.launcher_version)}${lu && lu.available ? `<br><button class="btn s p" style="margin-top:8px;width:100%;justify-content:center" data-lupdate ${luBusy !== null ? 'disabled' : ''}>${luBusy !== null ? spinner + ' ' + luBusy + '%' : 'Обновить лаунчер до ' + esc(lu.latest)}</button>` : ' · актуальный'}</div>`;
+}
+
+function launcherBanner() {
+  if (!lu || !lu.available) return '';
+  return `<div class="alert info"><div class="ai" style="background:rgba(96,165,250,.18)">${I.upd('#60A5FA', 22)}</div><div><div class="t">Вышла новая версия лаунчера ${esc(lu.latest)}</div><div class="d">Сейчас у тебя ${esc(lu.current)}. Обновление займёт несколько секунд, лаунчер перезапустится сам.</div></div><div class="sp"></div>
+    <button class="btn p" data-lupdate ${luBusy !== null || busy ? 'disabled' : ''}>${luBusy !== null ? spinner + ' ' + luBusy + '%' : I.dl('#1C0B00') + 'Обновить лаунчер'}</button></div>`;
 }
 
 function patchBanner() {
@@ -148,14 +159,15 @@ function familyCard(f) {
   let st, btn;
   const ids = (arr) => esc(arr.map((m) => m.id).join(','));
   const isBusy = s.ms.some((m) => m.id === busy) || busy === 'all';
-  if (s.broken.length) { st = pill('broken'); btn = `<button class="btn s" data-act="install" data-ids="${ids(s.broken)}" ${busy ? 'disabled' : ''}>${isBusy ? spinner : ''}Починить</button>`; }
+  if (s.ms.every((m) => m.status === 'locked')) { st = pill('locked'); btn = `<button class="btn s" disabled>Скоро</button>`; }
+  else if (s.broken.length) { st = pill('broken'); btn = `<button class="btn s" data-act="install" data-ids="${ids(s.broken)}" ${busy ? 'disabled' : ''}>${isBusy ? spinner : ''}Починить</button>`; }
   else if (s.upd.length) { st = pill('update'); btn = `<button class="btn s p" data-act="install" data-ids="${ids(s.upd)}" ${busy ? 'disabled' : ''}>${isBusy ? spinner : ''}Обновить</button>`; }
   else if (s.inst.length) { st = pill('installed'); btn = `<button class="btn s" data-fam="${esc(f.id)}">Открыть</button>`; }
   else if (s.can.length) { st = pill('not_installed'); btn = `<button class="btn s p" data-act="install" data-ids="${ids(s.can)}" ${busy ? 'disabled' : ''}>${isBusy ? spinner : I.dl('#1C0B00')}Установить</button>`; }
   else { st = pill(s.ms.every((m) => m.status === 'no_module') ? 'no_module' : 'no_download'); btn = `<button class="btn s" data-fam="${esc(f.id)}">Открыть</button>`; }
   const chips = s.ms.map((m) => `<span class="mc" style="${m.status === 'no_module' ? 'opacity:.45' : ''}">${esc(m.module === 'ALL' ? 'все модули' : m.module)}</span>`).join('');
   const ver = s.ms.length === 1 ? (s.ms[0].status === 'update' ? `${esc(s.ms[0].installed_version)} → ${esc(s.ms[0].version)}` : 'v' + esc(s.ms[0].version)) : `${s.inst.length} из ${s.ms.filter((m) => m.status !== 'no_module').length}`;
-  return `<div class="card" data-fam="${esc(f.id)}"><div class="glow" style="background:${G[iconKey(f)]}"></div>
+  return `<div class="card" data-fam="${esc(f.id)}" style="${famOpen(f) ? '' : 'opacity:.5'}"><div class="glow" style="background:${G[iconKey(f)]}"></div>
     <div class="top">${tile(f)}<div><div class="nm">${esc(f.name)}</div><div class="ds">${esc(f.desc)}</div></div></div>
     <div class="mods">${chips}</div>
     <div class="bot"><div class="row">${st}<span class="ver">${ver}</span></div>${btn}</div></div>`;
@@ -163,14 +175,16 @@ function familyCard(f) {
 
 function pageHome() {
   const inst = ov.mods.filter((m) => ['installed', 'broken', 'update'].includes(m.status)).length;
-  return `<h1>Привет, пилот</h1><div class="sub">${ov.mods.length} модов · ${inst} установлено</div>
+  const avail = ov.mods.filter((m) => m.status !== 'locked').length;
+  return `<h1>Привет, пилот</h1><div class="sub">${avail} ${avail === 1 ? 'мод доступен' : 'модов доступно'} · ${inst} установлено</div>
+    ${launcherBanner()}
     ${patchBanner()}
     <div class="sec"><h2>Моды</h2></div>
-    <div class="grid">${ov.families.map(familyCard).join('')}</div>`;
+    <div class="grid">${families().map(familyCard).join('')}</div>`;
 }
 
 function modRow(m) {
-  const dim = m.status === 'no_module' || m.status === 'no_download';
+  const dim = m.status === 'no_module' || m.status === 'no_download' || m.status === 'locked';
   const sub = {
     installed: `Установлен v${esc(m.installed_version || m.version)}${m.installed_dcs_version ? ' · на DCS ' + esc(m.installed_dcs_version) : ''}`,
     update: `Установлен ${esc(m.installed_version)} · есть ${esc(m.version)}`,
@@ -178,6 +192,7 @@ function modRow(m) {
     not_installed: `Модуль найден в DCS${m.download_size ? ' · ' + (m.download_size / 1048576).toFixed(1) + ' МБ' : ''}`,
     no_module: 'Модуля нет в твоём DCS',
     no_download: 'Не удалось получить список модов с GitHub. Проверь интернет.',
+    locked: 'Скоро будет доступен в лаунчере',
   }[m.status];
   const b = busy === m.id || busy === 'all';
   const dis = busy ? 'disabled' : '';
@@ -249,6 +264,11 @@ function pageSettings() {
       ${field('dcs_path', 'Папка DCS World', s.dcs_path, e.dcs_path, e.dcs_found, `Найдено: ${esc(e.dcs_path)} · DCS ${esc(e.version)} · ${esc(e.edition)}`, 'DCS не найден, укажи папку вручную (там, где лежит папка bin)')}
       ${field('saved_games', 'Папка Saved Games\\DCS', s.saved_games, e.saved_games, e.sg_found, `Найдено: ${esc(e.saved_games)}`, 'Папка не найдена. Запусти DCS один раз или укажи её вручную')}
       <div><button class="btn p" data-save>Сохранить</button></div>
+      <div class="field" style="margin-top:12px"><label>Версия лаунчера</label>
+        <div class="in" style="align-items:center;gap:12px"><b>${esc(ov.launcher_version)}</b>
+        <span class="hint ${lu && lu.available ? 'bad' : 'ok'}" style="margin:0">${lu ? (lu.error ? esc(lu.error) : lu.available ? 'есть новая ' + esc(lu.latest) : 'актуальная') : ''}</span>
+        <span class="sp"></span>
+        ${lu && lu.available ? `<button class="btn p" data-lupdate ${luBusy !== null ? 'disabled' : ''}>Обновить лаунчер</button>` : `<button class="btn" data-lcheck>Проверить</button>`}</div></div>
     </div>`;
 }
 
@@ -262,12 +282,14 @@ function render() {
 
 // ------------------------------------------------------------ clicks
 document.addEventListener('click', async (ev) => {
-  const el = ev.target.closest('[data-act],[data-go],[data-fam],[data-reinstall],[data-save],[data-browse],[data-open],[data-check]');
+  const el = ev.target.closest('[data-act],[data-go],[data-fam],[data-reinstall],[data-save],[data-browse],[data-open],[data-check],[data-lupdate],[data-lcheck]');
   if (!el || el.disabled) return;
   ev.stopPropagation();
   if (el.dataset.act) return act(el.dataset.ids.split(','), el.dataset.act);
   if (el.hasAttribute('data-reinstall')) return reinstallAll();
   if (el.hasAttribute('data-check')) return checkUpdates(true);
+  if (el.hasAttribute('data-lcheck')) { await checkLauncher(); render(); return toast(lu.error || (lu.available ? 'Есть новая версия ' + lu.latest : 'Лаунчер актуальный.'), !!lu.error); }
+  if (el.hasAttribute('data-lupdate')) return updateLauncher();
   if (el.dataset.go) { page = { name: el.dataset.go }; return render(); }
   if (el.dataset.fam) { page = { name: 'family', id: el.dataset.fam }; return render(); }
   if (el.dataset.open) { return call('open_folder', { path: el.dataset.open }).catch((e) => toast(String(e), true)); }
@@ -284,6 +306,19 @@ document.addEventListener('click', async (ev) => {
 });
 
 // ------------------------------------------------------------ start
+async function checkLauncher() {
+  if (!T) { lu = { current: '0.3.1', latest: '0.3.2', available: true, notes: '', error: '' }; return; }
+  try { lu = await call('launcher_update_info'); } catch (e) { lu = { available: false, error: String(e) }; }
+}
+
+async function updateLauncher() {
+  if (busy || luBusy !== null) return;
+  luBusy = 0; render();
+  try { await call('launcher_update_apply'); }
+  catch (e) { luBusy = null; render(); toast(String(e), true); }
+}
+if (T) T.event.listen('launcher_progress', (e) => { luBusy = e.payload; render(); });
+
 async function checkUpdates(loud) {
   try {
     const o = await call('check_updates');
@@ -299,7 +334,8 @@ async function checkUpdates(loud) {
   try { ov = await call('get_overview'); render(); }
   catch (e) { $('main').innerHTML = `<h1>Ошибка</h1><div class="sub">${esc(e)}</div>`; return; }
   checkUpdates(false);
-  setInterval(() => checkUpdates(false), 30 * 60 * 1000);
+  checkLauncher().then(render);
+  setInterval(() => { checkUpdates(false); checkLauncher().then(() => { if (!busy) render(); }); }, 30 * 60 * 1000);
 })();
 
 // ------------------------------------------------------------ demo data (browser preview only)
@@ -318,13 +354,13 @@ function demo(cmd) {
       ['oh58d-tablet', 'ipad', 'OH-58D', 'OH-58D Kiowa Warrior', 'iPad для OH-58D', '14', 'update', true],
       ['ah64d-tablet', 'ipad', 'AH-64D', 'AH-64D Apache', 'iPad для AH-64D', '19', 'no_module', true],
       ['mi24-tablet', 'ipad', 'Mi-24P', 'Mi-24P Hind', 'iPad + HUD для Mi-24P', '3.4', 'not_installed', true],
-      ['litemap', 'map', 'ALL', 'Любой модуль', 'LiteMap', '0.22', 'installed', false],
+      ['litemap', 'map', 'ALL', 'Любой модуль', 'LiteMap (PvE)', '0.45', 'installed', false],
       ['hover-oh58', 'hover', 'OH-58D', 'OH-58D Kiowa Warrior', 'Hover OH-58', '1.0', 'installed', false],
       ['oh58d-rockets', 'pylons', 'OH-58D', 'OH-58D Kiowa Warrior', '3×M260 для OH-58D', '1.0', 'not_installed', true],
       ['oh58d-fps', 'fps', 'OH-58D', 'OH-58D Kiowa Warrior', 'FPS-кабина OH-58D', '1.0', 'broken', true],
       ['ah64d-thinfonts', 'fonts', 'AH-64D', 'AH-64D Apache', 'Тонкие шрифты AH-64D', '1.0', 'no_module', true],
-    ].map(([id, family, module, module_name, title, version, status, touches_dcs]) => ({ id, family, module, module_name, title, version, status, touches_dcs,
-      installed_version: status === 'update' ? '13c' : status === 'installed' || status === 'broken' ? version : '', changelog: '', download_size: 1700000, installed_dcs_version: status === 'broken' ? '2.9.21' : status === 'installed' ? '2.9.22.1234' : '', package_dir: '' })),
+    ].map(([id, family, module, module_name, title, version, status0, touches_dcs]) => { const status = id === 'litemap' ? status0 : 'locked'; return { id, family, module, module_name, title, version, status, touches_dcs,
+      installed_version: status === 'update' ? '13c' : status === 'installed' || status === 'broken' ? version : '', changelog: '', download_size: 1700000, installed_dcs_version: status === 'broken' ? '2.9.21' : status === 'installed' ? '2.9.22.1234' : '', package_dir: '' }; }),
     patch: { changed: true, from: '2.9.21', to: '2.9.22.1234', broken: 1 },
   };
   if (cmd === 'check_updates') return new Promise((r) => setTimeout(() => r(d), 300));

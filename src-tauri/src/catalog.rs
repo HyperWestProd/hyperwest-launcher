@@ -32,6 +32,9 @@ pub struct Mod {
     pub version: String,
     pub title: String,
     pub touches_dcs: bool,
+    /// false = shown as "coming soon", cannot be installed (switched on GitHub, no launcher update needed)
+    #[serde(default = "yes")]
+    pub enabled: bool,
     #[serde(default)]
     pub changelog: Option<String>,
     /// where the zip of this version is (from the online catalog)
@@ -64,7 +67,13 @@ pub enum Runner {
         sg_arg: Option<String>,
     },
     /// plain copy of folders (no installer script)
-    Copy { copies: Vec<CopyStep>, remove: Vec<String> },
+    Copy {
+        copies: Vec<CopyStep>,
+        remove: Vec<String>,
+        /// what to remove before an update (keeps the player's settings); default = `remove`
+        #[serde(default)]
+        update_remove: Option<Vec<String>>,
+    },
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -92,6 +101,10 @@ pub struct Check {
     pub sha256_from: Option<String>,
     #[serde(default)]
     pub sha256_keys: Vec<String>,
+}
+
+fn yes() -> bool {
+    true
 }
 
 pub const CATALOG_URL: &str =

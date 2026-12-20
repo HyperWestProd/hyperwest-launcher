@@ -6,6 +6,7 @@ mod catalog;
 mod env;
 mod net;
 mod state;
+mod updater;
 
 use catalog::{Catalog, Check, Mod, Runner};
 use serde::Serialize;
@@ -148,7 +149,9 @@ fn mod_view(ctx: &Ctx, cat: &Catalog, st: &state::State, m: &Mod) -> ModView {
     let present = m.detect.present.iter().any(|p| ctx.resolve(p, m).exists());
     let pkg = ctx.mod_dir(m);
     let newer = rec.map(|r| !r.version.is_empty() && r.version != m.version).unwrap_or(false);
-    let status = if !module_ok {
+    let status = if !m.enabled {
+        "locked"
+    } else if !module_ok {
         "no_module"
     } else if ok && newer {
         "update"
@@ -227,7 +230,7 @@ fn build_overview_with(app: &AppHandle, catalog_error: String) -> Overview {
     let _ = &catalog_error;
     let mut from = String::new();
     for m in &mods {
-        if !m.installed_dcs_version.is_empty() && m.installed_dcs_version != version {
+        if m.status != "locked" && !m.installed_dcs_version.is_empty() && m.installed_dcs_version != version {
             from = m.installed_dcs_version.clone();
         }
     }
@@ -338,8 +341,12 @@ fn copy_dir(app: &AppHandle, id: &str, from: &Path, to: &Path) -> Result<usize, 
     Ok(n)
 }
 
-fn run_copy(app: &AppHandle, ctx: &Ctx, m: &Mod, dir: &Path, install: bool) -> Result<(), String> {
-    let Runner::Copy { copies, remove } = &m.runner else { unreachable!() };
+fn run_copy(app: &AppHandle, ctx: &Ctx, m: &Mod, dir: &Path, install: bool, for_update: bool) -> Result<(), String> {
+    let Runner::Copy { copies, remove, update_remove } = &m.runner else { unreachable!() };
+    let remove = match (for_update, update_remove) {
+        (true, Some(u)) => u,
+        _ => remove,
+    };
     if install {
         if !ctx.sg.is_dir() {
             return Err(format!("Папка Saved Games не найдена: {}", ctx.sg.display()));
@@ -366,12 +373,16 @@ fn run_copy(app: &AppHandle, ctx: &Ctx, m: &Mod, dir: &Path, install: bool) -> R
 }
 
 fn run_runner(app: &AppHandle, ctx: &Ctx, m: &Mod, dir: &Path, install: bool) -> Result<(), String> {
+    run_runner_ex(app, ctx, m, dir, install, false)
+}
+
+fn run_runner_ex(app: &AppHandle, ctx: &Ctx, m: &Mod, dir: &Path, install: bool, for_update: bool) -> Result<(), String> {
     match &m.runner {
         Runner::Ps1 { script, install_args, uninstall_args, dcs_arg, sg_arg } => {
             let args = if install { install_args } else { uninstall_args };
             run_ps1(app, ctx, m, dir, script, args, dcs_arg, sg_arg)
         }
-        Runner::Copy { .. } => run_copy(app, ctx, m, dir, install),
+        Runner::Copy { .. } => run_copy(app, ctx, m, dir, install, for_update),
     }
 }
 
@@ -390,6 +401,9 @@ fn get_package(app: &AppHandle, m: &Mod) -> Result<PathBuf, String> {
 fn do_action(app: &AppHandle, m: &Mod, install: bool) -> Result<(), String> {
     let s = effective_settings();
     let ctx = ctx_from(&s);
+    if !m.enabled {
+        return Err("Этот мод пока недоступен.".into());
+    }
     if env::dcs_running() {
         return Err("DCS запущен. Закрой DCS полностью и повтори.".into());
     }
@@ -405,7 +419,7 @@ fn do_action(app: &AppHandle, m: &Mod, install: bool) -> Result<(), String> {
         if let (Some(r), Some(od)) = (&rec, &old_dir) {
             if r.version != m.version {
                 log(app, &m.id, &format!("Снимаю старую версию {} ...", r.version));
-                if let Err(e) = run_runner(app, &ctx, m, od, false) {
+                if let Err(e) = run_runner_ex(app, &ctx, m, od, false, true) {
                     log(app, &m.id, &format!("(старая версия снялась не полностью: {e})"));
                 }
             }
@@ -537,10 +551,11 @@ fn open_folder(path: String) -> Result<(), String> {
 }
 
 fn main() {
+    updater::cleanup_old();
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .manage(AppState { busy: Mutex::new(false), version_cache: Mutex::new(None) })
-        .invoke_handler(tauri::generate_handler![get_overview, check_updates, save_settings, run_action, reinstall_all, open_folder])
+        .invoke_handler(tauri::generate_handler![get_overview, check_updates, updater::launcher_update_info, updater::launcher_update_apply, save_settings, run_action, reinstall_all, open_folder])
         .run(tauri::generate_context!())
         .expect("error while running the launcher");
 }

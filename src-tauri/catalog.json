@@ -88,6 +88,7 @@
           }
         ]
       },
+      "enabled": false,
       "download": {
         "url": "https://github.com/HyperWestProd/hyperwest-mods/releases/download/ah64d-tablet-v21/ah64d-tablet-21.zip",
         "sha256": "d314c55de40371f4482bb79331cf8f96114e162c135ab8bb25f2874c9b08a429",
@@ -122,6 +123,7 @@
           }
         ]
       },
+      "enabled": false,
       "download": {
         "url": "https://github.com/HyperWestProd/hyperwest-mods/releases/download/mi24-tablet-v3.4/mi24-tablet-3.4.zip",
         "sha256": "49beece240681eaa3ac96a04f5913b995cfdfdcdcc6852a050452b31d5552741",
@@ -156,6 +158,7 @@
           }
         ]
       },
+      "enabled": false,
       "download": {
         "url": "https://github.com/HyperWestProd/hyperwest-mods/releases/download/oh58d-tablet-v13c/oh58d-tablet-13c.zip",
         "sha256": "75b84c678936ee2570cbfe519dd14f056dbfc9ba89c9daa31b3073f8056c0dee",
@@ -166,8 +169,8 @@
       "id": "litemap",
       "family": "map",
       "module": "ALL",
-      "version": "0.27",
-      "title": "LiteMap",
+      "version": "0.45",
+      "title": "LiteMap (PvE)",
       "touches_dcs": false,
       "runner": {
         "kind": "copy",
@@ -182,6 +185,10 @@
           "SG:Scripts\\LiteMap",
           "SG:LiteMap",
           "SG:Config\\LiteMap.lua"
+        ],
+        "update_remove": [
+          "SG:Scripts\\Hooks\\LiteMapHook.lua",
+          "SG:Scripts\\LiteMap"
         ]
       },
       "detect": {
@@ -194,10 +201,12 @@
           }
         ]
       },
+      "enabled": true,
+      "changelog": "LiteMap 0.45, сборка PvE.",
       "download": {
-        "url": "https://github.com/HyperWestProd/hyperwest-mods/releases/download/litemap-v0.27/litemap-0.27.zip",
-        "sha256": "060aceed5e54bdb820096f1208a4c86a3b1a40a71708208ba2d8952362c9a5f0",
-        "size": 693191
+        "url": "https://github.com/HyperWestProd/hyperwest-mods/releases/download/litemap-v0.45/litemap-0.45.zip",
+        "sha256": "96834e506a9ea8fcfd9f64ef105ac31f44b01c17014d045525df41433a0888e3",
+        "size": 4139350
       }
     },
     {
@@ -227,6 +236,7 @@
           }
         ]
       },
+      "enabled": false,
       "download": {
         "url": "https://github.com/HyperWestProd/hyperwest-mods/releases/download/hover-oh58-v1.0/hover-oh58-1.0.zip",
         "sha256": "59d1219001ab69b5b93d4f84fb383a8640c706bc437ae9dead7dd153247bf8f0",
@@ -262,6 +272,7 @@
           }
         ]
       },
+      "enabled": false,
       "download": {
         "url": "https://github.com/HyperWestProd/hyperwest-mods/releases/download/oh58d-rockets-v1.0/oh58d-rockets-1.0.zip",
         "sha256": "d0b3d29716528fb7033e9be8de8df3249c05fc049a347a9d2479090c8d46148a",
@@ -304,6 +315,7 @@
           }
         ]
       },
+      "enabled": false,
       "download": {
         "url": "https://github.com/HyperWestProd/hyperwest-mods/releases/download/oh58d-fps-v14-lite/oh58d-fps-14-lite.zip",
         "sha256": "a8706243ef4ed2eb715b013af90009da87917ddf8c16456af6ec54d75cc2b9f2",
@@ -338,6 +350,7 @@
           }
         ]
       },
+      "enabled": false,
       "download": {
         "url": "https://github.com/HyperWestProd/hyperwest-mods/releases/download/ah64d-thinfonts-v2/ah64d-thinfonts-2.zip",
         "sha256": "7bd0850c08b48deafb3f97678f7158b57305390a6b3095ba4d64bf57db7cd7c3",
