@@ -70,6 +70,9 @@ h1{font-size:26px;font-weight:700;letter-spacing:-.02em}
 .panel{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:6px 16px}
 .kv{display:flex;align-items:center;gap:10px;font-size:13px;color:var(--mut);padding:10px 0;border-top:1px solid var(--line)}
 .kv:first-child{border-top:none}
+.guide{padding:14px 20px 18px;font-size:13.5px;line-height:1.55;user-select:text}
+.guide h2{font-size:16px;margin:4px 0 8px}.guide h3{font-size:12px;letter-spacing:.04em;color:var(--acc);margin:16px 0 6px}
+.guide p{margin-top:4px;color:#C6CEDA}
 .kv b{color:var(--txt);font-weight:600;margin-left:auto;text-align:right}
 .form{margin-top:22px;display:flex;flex-direction:column;gap:16px;max-width:780px}
 .field label{display:block;font-size:13px;color:var(--mut);margin-bottom:6px}
@@ -130,3 +133,17 @@ a.lnk:hover{text-decoration:underline}
 .clask .wbox{width:480px}
 .clask h2{font-size:20px;margin-bottom:12px}
 .snow{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:50}
+
+/* a page with one description: it takes the rest of the window and scrolls inside */
+.guide{overflow:auto;max-height:420px;outline:none}
+.main.fit{display:flex;flex-direction:column;padding-bottom:28px}
+.main.fit>*{flex:none}
+.main.fit>.cols{flex:1 1 0;min-height:320px;grid-template-rows:minmax(0,1fr)}
+.main.fit .list{min-height:0}
+.main.fit .list>*{flex:none}
+.main.fit .guide{flex:1 1 0;min-height:0;max-height:none}
+.guide::-webkit-scrollbar{width:12px}
+.guide::-webkit-scrollbar-thumb{background:#3A4658;border-radius:8px;border:3px solid var(--card)}
+.guide::-webkit-scrollbar-thumb:hover{background:#56657C;border-width:2px}
+.main.fit>.cols{grid-template-columns:minmax(0,1fr) 300px}
+@media(max-width:1180px){.main.fit>.cols{grid-template-columns:minmax(0,1fr) 230px;gap:14px}.main.fit .kv{flex-wrap:wrap}}

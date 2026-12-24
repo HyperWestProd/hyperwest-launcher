@@ -55,6 +55,14 @@ pub struct Mod {
     pub changelog: Option<String>,
     #[serde(default)]
     pub changelog_i18n: I18n,
+    /// full description with instructions (several lines), shown on the mod page
+    #[serde(default)]
+    pub guide: Option<String>,
+    #[serde(default)]
+    pub guide_i18n: I18n,
+    /// "HyperWest Mods" when empty
+    #[serde(default)]
+    pub author: Option<String>,
     /// where the zip of this version is (from the online catalog)
     #[serde(default)]
     pub download: Option<Download>,

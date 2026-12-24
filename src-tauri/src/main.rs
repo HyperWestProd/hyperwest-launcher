@@ -116,6 +116,8 @@ struct ModView {
     /// where the mod is downloaded from
     source_url: String,
     changelog: String,
+    guide: String,
+    author: String,
     download_size: u64,
 }
 
@@ -159,6 +161,8 @@ fn mod_view(ctx: &Ctx, cat: &Catalog, st: &state::State, m: &Mod) -> ModView {
         package_dir: if net::is_ready(&pkg) { pkg.to_string_lossy().to_string() } else { String::new() },
         source_url: m.download.as_ref().map(|d| d.url.clone()).unwrap_or_default(),
         changelog: pick(&m.changelog_i18n, m.changelog.as_deref().unwrap_or("")),
+        guide: pick(&m.guide_i18n, m.guide.as_deref().unwrap_or("")),
+        author: m.author.clone().unwrap_or_default(),
         download_size: m.download.as_ref().map(|d| d.size).unwrap_or(0),
     }
 }
