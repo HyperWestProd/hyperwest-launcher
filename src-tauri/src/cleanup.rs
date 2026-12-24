@@ -44,7 +44,7 @@ enum Pick {
     AutoTracks,
 }
 
-pub const IDS: [&str; 6] = ["shaders", "dxcache", "d3dcache", "temp", "logs", "tracks"];
+pub const IDS: [&str; 7] = ["shaders", "dxcache", "amdcache", "d3dcache", "temp", "logs", "tracks"];
 /// ages offered for tracks, in days; 0 = all
 pub const TRACK_DAYS: [u64; 3] = [7, 30, 0];
 
@@ -52,6 +52,7 @@ fn places(r: &Roots, id: &str) -> (Pick, Vec<PathBuf>) {
     let (pick, list): (Pick, Vec<(&PathBuf, &[&str])>) = match id {
         "shaders" => (Pick::All, vec![(&r.sg, &["fxo"]), (&r.sg, &["metashaders2"])]),
         "dxcache" => (Pick::All, vec![(&r.local, &["NVIDIA", "DXCache"]), (&r.local_low, &["NVIDIA", "DXCache"])]),
+        "amdcache" => (Pick::All, vec![(&r.local, &["AMD", "DxCache"]), (&r.local_low, &["AMD", "DxCache"])]),
         "d3dcache" => (Pick::All, vec![(&r.local, &["D3DSCache"])]),
         "temp" => (Pick::All, vec![(&r.temp, &["DCS"]), (&r.temp, &["DCS.openbeta"])]),
         "logs" => (Pick::OldLogs, vec![(&r.sg, &["Logs"])]),
@@ -290,6 +291,8 @@ mod tests {
             put(r.sg.join("fxo/a.fxo"), 10),
             put(r.sg.join("metashaders2/sub/b.meta2"), 20),
             put(r.local.join("NVIDIA/DXCache/c.nvph"), 30),
+            put(r.local.join("AMD/DxCache/a.bin"), 15),
+            put(r.local_low.join("AMD/DxCache/b.bin"), 10),
             put(r.local.join("D3DSCache/x/d.lock"), 40),
             put(r.temp.join("DCS/e.ogg"), 50),
             put(r.temp.join("DCS.openbeta/f.png"), 60),
@@ -311,16 +314,18 @@ mod tests {
             put(r.sg.join("Liveries/l.dds"), 1),
             put(r.sg.join("_Backups/b.lua"), 1),
             put(r.local.join("NVIDIA/GLCache/g"), 1),
+            put(r.local.join("AMD/VkCache/v"), 1),
+            put(r.local.join("AMD/CN/settings.db"), 1),
             put(r.local_low.join("NVIDIA/PerDriverVersion/DXCache/p"), 1),
             put(r.temp.join("other/o.tmp"), 1),
         ];
         let (items, tracks) = scan(&r);
         assert!(items.iter().all(|i| i.found));
-        assert_eq!(items.iter().map(|i| i.size).collect::<Vec<_>>(), [30, 30, 40, 110, 160, 90]);
+        assert_eq!(items.iter().map(|i| i.size).collect::<Vec<_>>(), [30, 30, 25, 40, 110, 160, 90]);
         assert_eq!(tracks, [(7, 0), (30, 0), (0, 90)]);
 
         let rep = clean(&r, &all(), 0, &|_| true, &fake_bin);
-        assert_eq!(rep, Report { freed: 370, binned: 90, skipped: 0, no_bin: false });
+        assert_eq!(rep, Report { freed: 395, binned: 90, skipped: 0, no_bin: false });
         assert!(gone.iter().all(|p| !p.exists()));
         assert!(!track.exists() && track.with_extension("binned").exists());
         assert!(kept.iter().all(|p| p.exists()));
@@ -371,7 +376,7 @@ mod tests {
         link_dir(&t.0.join("nv"), &r.local.join("NVIDIA"));
         let (items, _) = scan(&r);
         assert_eq!(items[0].size, 10);
-        assert!(!items[1].found && !items[3].found);
+        assert!(!items[1].found && !items[4].found);
         let rep = clean(&r, &all(), 0, &|_| true, &fake_bin);
         assert_eq!(rep.freed, 10);
         assert!(outside.exists() && t.0.join("nv/DXCache/x").exists());

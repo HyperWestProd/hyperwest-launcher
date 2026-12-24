@@ -18,7 +18,7 @@ The launcher updates itself (blue “Update launcher” banner).
 - Mods are published in [hyperwest-mods](https://github.com/HyperWestProd/hyperwest-mods); the launcher reads
   its `catalog.json`, downloads the zip into `<mods folder>\HyperWest Mods\packages\<mod>\<version>`,
   checks the sha256 and installs it.
-- `cleanup.rs` — the “DCS cleanup” page: DCS shaders, NVIDIA DXCache, D3DSCache, DCS temp files, old logs, auto-recorded
+- `cleanup.rs` — the “DCS cleanup” page: DCS shaders, NVIDIA DXCache, AMD DxCache, D3DSCache, DCS temp files, old logs, auto-recorded
   tracks (these go to the Recycle Bin). It only touches a fixed list of folders and never follows links.
 - Pull requests are tested on Windows (`test.yml`), nothing is published from them.
 - Every push to `main` builds version `0.3.<build number>` (GitHub Actions) and publishes it to the `dev-build` release

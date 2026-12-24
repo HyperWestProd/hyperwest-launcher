@@ -289,7 +289,7 @@ function pageUpdates() {
 
 // ------------------------------------------------------------ DCS cleanup
 const CL_ROWS = [ // id, group, tag, pill colour
-  ['shaders', 1, 'cl_safe', 'ok'], ['dxcache', 1, 'cl_shared', 'up'], ['d3dcache', 1, 'cl_shared', 'up'],
+  ['shaders', 1, 'cl_safe', 'ok'], ['dxcache', 1, 'cl_shared', 'up'], ['amdcache', 1, 'cl_shared', 'up'], ['d3dcache', 1, 'cl_shared', 'up'],
   ['temp', 2, 'cl_safe', 'ok'], ['logs', 2, 'cl_safe', 'ok'], ['tracks', 2, 'cl_rec', 'up'],
 ];
 const clNum = (n) => (LANG === 'en' ? String(n) : String(n).replace('.', ','));
@@ -315,7 +315,7 @@ async function clRun() {
   render();
   try {
     const r = await call('cleanup_run', { ids, trackDays: cl.days });
-    cl.done = { ...r, shaders: ids.some((i) => ['shaders', 'dxcache', 'd3dcache'].includes(i)) };
+    cl.done = { ...r, shaders: ids.some((i) => ['shaders', 'dxcache', 'amdcache', 'd3dcache'].includes(i)) };
     if (!r.skipped) ids.forEach((i) => cl.on.delete(i));
   } catch (e) { toast(String(e), true); }
   cl.run = false; busy = null;
@@ -358,7 +358,7 @@ function pageCleanup() {
 function renderAsk() {
   const ids = clPicked(), lines = [];
   if (ids.includes('tracks')) lines.push(tr('cl_ask_rec', clSize(clBytes('tracks'))));
-  if (ids.includes('dxcache') || ids.includes('d3dcache')) lines.push(tr('cl_ask_shared'));
+  if (ids.some((i) => ['dxcache', 'amdcache', 'd3dcache'].includes(i))) lines.push(tr('cl_ask_shared'));
   return `<div class="clask"><div class="wbox" role="dialog" aria-modal="true"><h2>${esc(tr('cl_ask'))}</h2>${lines.map((x) => `<div class="d">${esc(x)}</div>`).join('')}
     <div class="wnav"><span class="sp"></span><button class="btn" data-clno>${esc(tr('cl_cancel'))}</button><button class="btn p" data-clyes>${esc(tr('cl_go'))}</button></div></div></div>`;
 }
@@ -374,7 +374,7 @@ document.addEventListener('click', (ev) => {
   if (hit('data-clno')) { cl.ask = false; render(); }
   if (hit('data-clyes')) clRun();
   if (hit('data-clgo')) {
-    if (clPicked().some((i) => ['tracks', 'dxcache', 'd3dcache'].includes(i))) { cl.ask = true; render(); } else clRun();
+    if (clPicked().some((i) => ['tracks', 'dxcache', 'amdcache', 'd3dcache'].includes(i))) { cl.ask = true; render(); } else clRun();
   }
 });
 
@@ -597,7 +597,7 @@ function demo(cmd, args) {
   if (cmd === 'launcher_update_info') return Promise.resolve({ current: '0.3.7', latest: '0.3.8', available: location.hash.includes('lu'), notes: 'Новые языки', error: '' });
   if (cmd === 'cleanup_info') {
     const z = demo.cleaned ||= new Set(), n = (id, b) => (z.has(id) ? 0 : b);
-    return Promise.resolve({ running: location.hash.includes('running'), items: [['shaders', 17e6], ['dxcache', 13e8], ['d3dcache', 549e6], ['temp', 34e7], ['logs', 22e6], ['tracks', 19e8]].map(([id, b]) => ({ id, found: true, size: n(id, b) })), tracks: [[7, n('tracks', 9e8)], [30, 0], [0, n('tracks', 19e8)]] });
+    return Promise.resolve({ running: location.hash.includes('running'), items: [['shaders', 17e6], ['dxcache', 13e8], ['amdcache', 6e8], ['d3dcache', 549e6], ['temp', 34e7], ['logs', 22e6], ['tracks', 19e8]].map(([id, b]) => ({ id, found: id !== (location.hash.includes('amd') ? 'dxcache' : 'amdcache'), size: n(id, b) })), tracks: [[7, n('tracks', 9e8)], [30, 0], [0, n('tracks', 19e8)]] });
   }
   if (cmd === 'cleanup_run') {
     return demo('cleanup_info').then((i) => { const sum = (f) => i.items.filter((x) => args.ids.includes(x.id) && f(x)).reduce((a, x) => a + x.size, 0);
