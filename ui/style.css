@@ -70,6 +70,9 @@ h1{font-size:26px;font-weight:700;letter-spacing:-.02em}
 .panel{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:6px 16px}
 .kv{display:flex;align-items:center;gap:10px;font-size:13px;color:var(--mut);padding:10px 0;border-top:1px solid var(--line)}
 .kv:first-child{border-top:none}
+.guide{padding:14px 20px 18px;font-size:13.5px;line-height:1.55;user-select:text}
+.guide h2{font-size:16px;margin:4px 0 8px}.guide h3{font-size:12px;letter-spacing:.04em;color:var(--acc);margin:16px 0 6px}
+.guide p{margin-top:4px;color:#C6CEDA}
 .kv b{color:var(--txt);font-weight:600;margin-left:auto;text-align:right}
 .form{margin-top:22px;display:flex;flex-direction:column;gap:16px;max-width:780px}
 .field label{display:block;font-size:13px;color:var(--mut);margin-bottom:6px}

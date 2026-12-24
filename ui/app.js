@@ -247,6 +247,13 @@ function modRow(m, showTitle) {
     <div class="r">${pill(m.status)}${actions}</div></div>`;
 }
 
+// The full description of a mod: every line is a paragraph, lines in capitals are headings.
+function guideBox(m, showTitle) {
+  if (!m.guide) return '';
+  const line = (x) => (/\p{Lu}{3}/u.test(x) && x === x.toUpperCase() ? `<h3>${esc(x)}</h3>` : `<p>${esc(x)}</p>`);
+  return `<div class="panel guide">${showTitle ? `<h2>${esc(m.title)}</h2>` : ''}${m.guide.split('\n').filter((x) => x.trim()).map(line).join('')}</div>`;
+}
+
 function pageFamily(fid) {
   const f = fam(fid);
   if (!f) return pageHome();
@@ -258,12 +265,12 @@ function pageFamily(fid) {
   return `<div class="crumb"><a data-go="home">${esc(tr('mods'))}</a> / <b>${esc(f.name)}</b></div>
     <div class="hero">${tile(f, 48)}
       <div style="flex:1"><h1>${esc(f.name)}</h1><div class="sub" style="font-size:15px">${esc(f.desc)}</div>
-      <div class="meta"><span>${esc(tr('info_version'))} ${esc(m0 ? m0.version : '')}</span><span>${esc(touches ? tr('changes_dcs') : tr('changes_sg'))}</span>${m0 && m0.changelog ? `<span>${esc(m0.changelog)}</span>` : ''}</div></div>
+      <div class="meta"><span>${esc(tr('info_version'))} ${esc(m0 ? m0.version : '')}</span><span>${esc(touches ? tr('changes_dcs') : tr('changes_sg'))}</span>${m0 && m0.changelog && !m0.guide ? `<span>${esc(m0.changelog)}</span>` : ''}</div></div>
       ${todo.length ? `<button class="btn p" style="height:46px" data-act="install" data-ids="${esc(todo.map((m) => m.id).join(','))}" ${busy ? 'disabled' : ''}>${I.dl('#1C0B00')}${esc(tr('b_install'))}</button>` : ''}
     </div>
-    <div class="cols"><div class="list">${s.ms.map((m) => modRow(m)).join('')}</div>
+    <div class="cols"><div class="list">${s.ms.map((m) => modRow(m)).join('')}${s.ms.map((m) => guideBox(m, s.ms.length > 1)).join('')}</div>
       <div><div class="panel">
-        ${kv(tr('info_author'), 'HyperWest Mods')}
+        ${kv(tr('info_author'), esc((m0 && m0.author) || 'HyperWest Mods'))}
         ${kv(tr('info_online'), `<span style="color:${touches ? 'var(--warn)' : 'var(--ok)'}">${esc(touches ? tr('ic_bad') : tr('ic_ok'))}</span>`)}
       </div></div>
     </div>`;
