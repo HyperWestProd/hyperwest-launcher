@@ -280,7 +280,9 @@ mod tests {
     /// a junction: needs no admin rights, this is what players use to move folders
     #[cfg(windows)]
     fn link_dir(target: &Path, link: &Path) {
-        let ok = std::process::Command::new("cmd").args(["/C", "mklink", "/J"]).arg(link).arg(target).status().unwrap().success();
+        // mklink reads "/" in a path as a switch, so use "\\" only
+        let win = |p: &Path| p.components().collect::<PathBuf>();
+        let ok = std::process::Command::new("cmd").args(["/C", "mklink", "/J"]).arg(win(link)).arg(win(target)).status().unwrap().success();
         assert!(ok);
     }
 
