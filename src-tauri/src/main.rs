@@ -2,6 +2,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod catalog;
+mod cleanup;
 mod env;
 mod i18n;
 mod net;
@@ -625,6 +626,38 @@ async fn reinstall_all(app: AppHandle) -> Result<Overview, String> {
     Ok(build_overview(&app))
 }
 
+fn cleanup_roots() -> cleanup::Roots {
+    let s = state::load_settings();
+    let mods = s.mods_dir();
+    cleanup::Roots::new(PathBuf::from(&s.saved_games), vec![PathBuf::from(&s.dcs_path), mods])
+}
+
+/// Sizes for the "DCS cleanup" page. Changes nothing.
+#[tauri::command]
+async fn cleanup_info() -> Result<cleanup::Info, String> {
+    tauri::async_runtime::spawn_blocking(|| {
+        let (items, tracks) = cleanup::scan(&cleanup_roots());
+        cleanup::Info { running: env::dcs_running(), items, tracks }
+    })
+    .await
+    .map_err(|e| e.to_string())
+}
+
+/// Cleans the chosen items (ids from cleanup::IDS; anything else is ignored).
+#[tauri::command]
+async fn cleanup_run(app: AppHandle, ids: Vec<String>, track_days: u64) -> Result<cleanup::Report, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        with_busy(&app, || {
+            if env::dcs_running() {
+                return Err(t("dcs_running", &[]));
+            }
+            Ok(cleanup::clean(&cleanup_roots(), &ids, track_days, &cleanup::bin_works, &cleanup::to_bin))
+        })
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 /// Opens a folder in Explorer, or an https link in the browser.
 #[tauri::command]
 fn open_path(path: String) -> Result<(), String> {
@@ -651,6 +684,8 @@ fn main() {
             set_lang,
             run_action,
             reinstall_all,
+            cleanup_info,
+            cleanup_run,
             open_path,
             updater::launcher_update_info,
             updater::launcher_update_apply
