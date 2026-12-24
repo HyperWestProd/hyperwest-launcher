@@ -11,12 +11,35 @@ async function asset(env, tag, name) {
   return gh(env, a.url, 'application/octet-stream', 'manual');
 }
 
+// Access code and the video that shows it: ACCESS.txt in the private mods repo, lines "code: ..." and "video: ...".
+// Editing that file is enough, no deploy needed. HW_PASSWORD (secret) is used only when the file has no code.
+let cached = { at: 0, code: '', video: '' };
+const norm = (s) => String(s || '').trim().toUpperCase();
+
+export function parseAccess(text, fallback) {
+  const line = (k) => ((text || '').match(new RegExp(`^\\s*${k}\\s*:[ \\t]*(.*)$`, 'im')) || [])[1] || '';
+  // short youtu.be form: always the same shape, whatever kind of link was pasted
+  const id = (line('video').match(/(?:youtu\.be\/|[?&]v=|\/shorts\/|\/live\/)([\w-]{11})/) || [])[1];
+  return { code: norm(line('code')) || norm(fallback), video: id ? `https://youtu.be/${id}` : '' };
+}
+
+async function access(env) {
+  if (Date.now() - cached.at < 30000) return cached;
+  const r = await gh(env, `https://api.github.com/repos/${REPO}/contents/ACCESS.txt`, 'application/vnd.github.raw+json');
+  if (r.ok) cached = { at: Date.now(), ...parseAccess(await r.text(), env.HW_PASSWORD) };
+  else if (r.status === 404 || !cached.at) cached = { at: r.status === 404 ? Date.now() : 0, ...parseAccess('', env.HW_PASSWORD) };
+  return cached; // on a GitHub hiccup: the last known code
+}
+
 export default {
   async fetch(req, env) {
     const u = new URL(req.url);
     if (req.method !== 'GET') return new Response('', { status: 405 });
-    // Temporary access password (Worker secret HW_PASSWORD, set from GitHub secret LAUNCHER_PASSWORD).
-    if (env.HW_PASSWORD && req.headers.get('X-HW-Key') !== env.HW_PASSWORD) {
+    const acc = await access(env);
+    // public: only where to find the code, never the code itself
+    if (u.pathname === '/access') return Response.json({ video: acc.video }, { headers: { 'Cache-Control': 'no-store' } });
+    if (!acc.code) return new Response('access code is not set', { status: 503 });
+    if (norm(req.headers.get('X-HW-Key')) !== acc.code) {
       await new Promise((r) => setTimeout(r, 2000)); // slow down password guessing
       return new Response('password required', { status: 401 });
     }

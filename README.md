@@ -20,3 +20,9 @@ The launcher updates itself (blue “Update launcher” banner).
   checks the sha256 and installs it.
 - Every push to `main` builds version `0.3.<build number>` (GitHub Actions) and publishes it to the `dev-build` release
   with `latest.json`, which the launcher reads to offer the update.
+
+## Access code
+
+The launcher asks for an access code. The code and the link to the video that shows it live in `ACCESS.txt` of the private
+mods repo (`code: ...`, `video: ...`). The worker reads that file, so changing it needs no deploy and no new launcher version.
+The `LAUNCHER_PASSWORD` secret is used only while `ACCESS.txt` has no code.

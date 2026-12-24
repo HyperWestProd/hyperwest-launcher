@@ -40,7 +40,10 @@ pub fn ensure_package(m: &Mod, progress: &dyn Fn(u64, u64)) -> Result<PathBuf, S
         .download
         .as_ref()
         .ok_or_else(|| crate::i18n::t("no_link", &[]))?;
-    let resp = get(&d.url).map_err(|e| crate::i18n::t("dl_failed", &[&e.to_string()]))?;
+    let resp = get(&d.url).map_err(|e| match e {
+        ureq::Error::Status(401, _) => KEY_REQUIRED.to_string(),
+        e => crate::i18n::t("dl_failed", &[&e.to_string()]),
+    })?;
     let mut reader = resp.into_reader();
     let mut data: Vec<u8> = Vec::with_capacity(d.size as usize);
     let mut buf = vec![0u8; 256 * 1024];
@@ -106,8 +109,27 @@ pub fn get(url: &str) -> Result<ureq::Response, ureq::Error> {
     if url.starts_with(SERVER) { r.set("X-HW-Key", &key()).call() } else { r.call() }
 }
 
+/// Error text the UI turns into the access code screen (the code was changed).
+pub const KEY_REQUIRED: &str = "HW_KEY_REQUIRED";
+
+/// Link to the video with the current access code ("" when it is not set or offline).
+pub fn access_video() -> String {
+    agent()
+        .get(&format!("{SERVER}/access"))
+        .call()
+        .ok()
+        .and_then(|r| r.into_string().ok())
+        .and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok())
+        .and_then(|v| v["video"].as_str().map(String::from))
+        .filter(|v| v.starts_with("https://youtu.be/"))
+        .unwrap_or_default()
+}
+
 /// true = password accepted by the server.
 pub fn check_key(k: &str) -> Result<bool, String> {
+    if !k.trim().chars().all(|c| c.is_ascii_graphic()) {
+        return Ok(false); // cannot be sent in a header, and codes are plain latin letters and digits
+    }
     match agent().get(&format!("{SERVER}/auth")).set("X-HW-Key", k.trim()).call() {
         Ok(_) => Ok(true),
         Err(ureq::Error::Status(401, _)) => Ok(false),

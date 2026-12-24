@@ -256,6 +256,18 @@ async fn key_ok() -> Result<bool, String> {
     tauri::async_runtime::spawn_blocking(|| net::check_key(&net::key())).await.map_err(|e| e.to_string())?
 }
 
+#[derive(serde::Serialize)]
+struct AccessInfo {
+    video: String,
+    had_key: bool,
+}
+
+#[tauri::command]
+async fn access_info() -> AccessInfo {
+    let video = tauri::async_runtime::spawn_blocking(net::access_video).await.unwrap_or_default();
+    AccessInfo { video, had_key: !net::key().is_empty() }
+}
+
 #[tauri::command]
 async fn key_set(key: String) -> Result<bool, String> {
     tauri::async_runtime::spawn_blocking(move || {
@@ -598,6 +610,9 @@ async fn reinstall_all(app: AppHandle) -> Result<Overview, String> {
             let mut failed: Vec<String> = Vec::new();
             for m in &todo {
                 if let Err(e) = do_action(&a2, m, true) {
+                    if e == net::KEY_REQUIRED {
+                        return Err(e);
+                    }
                     log(&a2, &m.id, &t("err", &[&e]));
                     failed.push(pick(&m.title_i18n, &m.title));
                 }
@@ -627,6 +642,7 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             key_ok,
             key_set,
+            access_info,
             get_overview,
             check_updates,
             setup_defaults,

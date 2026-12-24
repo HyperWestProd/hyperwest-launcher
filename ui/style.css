@@ -104,3 +104,8 @@ h1{font-size:26px;font-weight:700;letter-spacing:-.02em}
 .sum .kv b{max-width:70%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 a.lnk{color:var(--acc);cursor:pointer;text-decoration:none}
 a.lnk:hover{text-decoration:underline}
+
+.gate{width:520px}
+.gate .gvid{width:100%;justify-content:center;height:46px}
+.gsteps{margin:16px 0 18px;padding-left:20px;color:var(--mut);font-size:13.5px;line-height:1.8}
+.gerr{color:var(--bad);font-size:13px;min-height:18px;margin-top:8px}

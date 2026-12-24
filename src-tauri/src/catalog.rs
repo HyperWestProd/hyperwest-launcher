@@ -158,6 +158,7 @@ pub fn refresh() -> Result<Catalog, String> {
                 Ok(t) => { text = Some(t); break; }
                 Err(e) => last = e.to_string(),
             },
+            Err(ureq::Error::Status(401, _)) => return Err(crate::net::KEY_REQUIRED.into()),
             Err(e) => last = e.to_string(),
         }
     }

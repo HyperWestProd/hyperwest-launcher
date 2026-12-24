@@ -8,6 +8,7 @@ let page = { name: 'home' };
 let busy = null;          // mod id (or 'all') being worked on
 let lu = null;            // launcher update info
 let luBusy = null;        // null or download percent
+let gate = null;          // access code screen: { changed, video, val, bad, wait }
 let wiz = null;           // first-run setup: { step, s: settings, chk: path check }
 
 async function call(cmd, args) {
@@ -53,11 +54,19 @@ async function act(ids, action) {
   let err = null;
   for (const id of ids) {
     try { ov = await call('run_action', { modId: id, action }); }
-    catch (e) { err = String(e); appendLog(err); break; }
+    catch (e) { err = String(e); if (err !== KEY_REQUIRED) appendLog(err); break; }
   }
   busy = null;
   render();
+  if (err === KEY_REQUIRED) return keyThenRefresh();
   toast(err ? err : action === 'uninstall' ? tr('t_removed') : tr('t_done'), !!err);
+}
+
+// the code was changed while the launcher was open
+async function keyThenRefresh() {
+  $('logbox').classList.remove('open');
+  await askKey();
+  return checkUpdates(false);
 }
 
 async function reinstallAll() {
@@ -69,12 +78,18 @@ async function reinstallAll() {
   try { ov = await call('reinstall_all'); } catch (e) { err = String(e); ov = await call('get_overview'); }
   busy = null;
   render();
+  if (err === KEY_REQUIRED) return keyThenRefresh();
   toast(err ? err : tr('t_all_done'), !!err);
 }
 
 async function checkUpdates(loud) {
   try {
     const o = await call('check_updates');
+    if (o.catalog_error === KEY_REQUIRED) {
+      if (busy) return;
+      await askKey();
+      return checkUpdates(loud);
+    }
     if (!busy) { ov = o; render(); }
     if (loud) {
       const n = ov.mods.filter((m) => m.status === 'update').length;
@@ -338,7 +353,8 @@ function render() {
   $('main').innerHTML = p === 'family' ? pageFamily(page.id) : p === 'settings' ? pageSettings() : p === 'mymods' ? pageMyMods() : p === 'updates' ? pageUpdates() : pageHome();
   const old = document.querySelector('.wiz');
   if (old) old.remove();
-  if (wiz && wiz.first) document.querySelector('.win').insertAdjacentHTML('beforeend', renderWizard());
+  if (gate) document.querySelector('.win').insertAdjacentHTML('beforeend', renderGate());
+  else if (wiz && wiz.first) document.querySelector('.win').insertAdjacentHTML('beforeend', renderWizard());
 }
 
 // typing in a path field: re-check paths (setup and settings)
@@ -400,35 +416,64 @@ async function forceUpdate() {
   try { await call('launcher_update_apply'); } catch (e) { toast(String(e), true); }
 }
 
-function askKey(bad) {
-  return new Promise((done) => {
-    $('main').innerHTML = `<div style="max-width:360px;margin:80px auto;text-align:center">
-      <h1>${esc(tr('pw_t'))}</h1><div class="sub">${esc(bad ? tr('pw_bad') : tr('pw_sub'))}</div>
-      <input id="pw" type="password" style="width:100%;margin:16px 0;height:40px" autofocus>
-      <button class="btn p" id="pwGo" style="width:100%;justify-content:center">${esc(tr('pw_go'))}</button></div>`;
-    const go = async () => {
-      let ok = false;
-      try { ok = await call('key_set', { key: $('pw').value }); } catch (e) { toast(String(e), true); return; }
-      if (ok) done(); else askKey(true).then(done);
-    };
-    $('pwGo').onclick = go;
-    $('pw').onkeydown = (e) => { if (e.key === 'Enter') go(); };
-  });
+// ------------------------------------------------------------ access code
+const KEY_REQUIRED = 'HW_KEY_REQUIRED'; // same text as in net.rs
+
+function renderGate() {
+  const g = gate;
+  const steps = g.video ? `<button type="button" class="btn p gvid" data-gvideo>${esc(tr('pw_video'))}</button>
+    <ol class="gsteps"><li>${esc(tr('pw_s1'))}</li><li>${esc(tr('pw_s2'))}</li><li>${esc(tr('pw_s3'))}</li></ol>` : '';
+  return `<div class="wiz"><form class="wbox gate" id="gateForm">
+    <h1>${esc(tr(g.changed ? 'pw_new_t' : 'pw_t'))}</h1>
+    <div class="d">${esc(tr(g.video ? (g.changed ? 'pw_new_d' : 'pw_d') : 'pw_sub'))}</div>
+    ${steps}
+    <div class="field ${g.bad ? 'bad' : ''}"><div class="in"><input id="pw" value="${esc(g.val)}" placeholder="${esc(tr('pw_ph'))}" autocomplete="off" spellcheck="false"><button class="btn p" ${g.wait ? 'disabled' : ''}>${esc(tr(g.wait ? 'pw_wait' : 'pw_go'))}</button></div>
+    <div class="gerr">${esc(g.bad ? tr('pw_bad') : '')}</div></div>
+  </form></div>`;
 }
 
+// Shows the access code screen; resolves when the server accepted the code.
+async function askKey() {
+  if (gate) return gate.done;
+  let ok;
+  gate = { changed: false, video: '', val: '', bad: false, wait: false, done: new Promise((r) => { ok = r; }) };
+  gate.ok = ok;
+  const g = gate;
+  try { const i = await call('access_info'); g.video = i.video; g.changed = i.had_key; } catch (e) { /* no hint, only the field */ }
+  render();
+  if ($('pw')) $('pw').focus();
+  return g.done;
+}
+
+document.addEventListener('submit', async (ev) => {
+  if (ev.target.id !== 'gateForm') return;
+  ev.preventDefault();
+  const g = gate;
+  if (!g || g.wait || !g.val.trim()) return;
+  g.wait = true; g.bad = false; render();
+  let ok = false;
+  try { ok = await call('key_set', { key: g.val }); g.bad = !ok; } catch (e) { toast(String(e), true); }
+  g.wait = false;
+  if (ok) { gate = null; render(); return g.ok(); }
+  render();
+  $('pw').focus();
+});
+document.addEventListener('input', (ev) => { if (ev.target.id === 'pw' && gate) gate.val = ev.target.value; });
+document.addEventListener('click', (ev) => {
+  if (gate && gate.video && ev.target.closest('[data-gvideo]')) { ev.preventDefault(); call('open_path', { path: gate.video }).catch((e) => toast(String(e), true)); }
+});
+
 (async () => {
-  if (T) {
-    await forceUpdate();
-    let ok = false;
-    try { ok = await call('key_ok'); } catch (e) { ok = true; /* offline: cached catalog only */ }
-    if (!ok) await askKey(false);
-  }
   try { ov = await call('get_overview'); }
   catch (e) { $('main').innerHTML = `<h1>Error</h1><div class="sub">${esc(e)}</div>`; return; }
   LANG = ov.settings.lang || ((navigator.language || 'en').startsWith('uk') ? 'uk' : (navigator.language || '').startsWith('ru') ? 'ru' : 'en');
   document.documentElement.lang = LANG;
+  if (!ov.settings.setup_done && T) await call('set_lang', { lang: LANG });
+  if (T) await forceUpdate();
+  let ok = true;
+  try { ok = await call('key_ok'); } catch (e) { /* offline: installed mods and the saved catalog still work */ }
+  if (!ok) await askKey();
   if (!ov.settings.setup_done) {
-    if (T) await call('set_lang', { lang: LANG });
     const s = await call('setup_defaults');
     wiz = { step: 1, s, chk: null, first: true };
     await wizCheck();
@@ -451,6 +496,9 @@ function demo(cmd, args) {
       package_dir: 'D:\\Games\\HyperWest Mods\\packages\\litemap\\0.45', source_url: '', changelog: 'LiteMap 0.45, сборка PvE.', download_size: 4100000 }],
     patch: { changed: false, from: '', to: '2.9.22.1234', broken: 0 },
   };
+  if (cmd === 'key_ok') return Promise.resolve(!location.hash.includes('key'));
+  if (cmd === 'access_info') return Promise.resolve({ video: location.hash.includes('novideo') ? '' : 'https://youtu.be/xxxxxxxxxxx', had_key: location.hash.includes('changed') });
+  if (cmd === 'key_set') return Promise.resolve(args.key.trim().toUpperCase() === 'DEMO');
   if (cmd === 'setup_defaults') return Promise.resolve({ ...d.settings, mods_base: 'C:\\Users\\pilot\\Documents' });
   if (cmd === 'check_paths') return Promise.resolve({ dcs_ok: true, dcs_version: '2.9.22.1234', sg_ok: true, mods_ok: true, mods_dir: (args.settings.mods_base || '') + '\\HyperWest Mods' });
   if (cmd === 'launcher_update_info') return Promise.resolve({ current: '0.3.7', latest: '0.3.8', available: location.hash.includes('lu'), notes: 'Новые языки', error: '' });
