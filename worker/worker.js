@@ -1,6 +1,6 @@
 // HyperWest mods proxy: serves catalog and mod archives from the private hyperwest-mods repo.
 const REPO = 'HyperWestProd/hyperwest-mods';
-const gh = (env, url, accept) => fetch(url, { headers: {
+const gh = (env, url, accept, redirect) => fetch(url, { redirect: redirect || 'follow', headers: {
   Authorization: `Bearer ${env.GH_TOKEN}`, Accept: accept || 'application/vnd.github+json', 'User-Agent': 'hyperwest-proxy' } });
 
 async function asset(env, tag, name) {
@@ -8,7 +8,7 @@ async function asset(env, tag, name) {
   if (!r.ok) return null;
   const a = (await r.json()).assets.find((x) => x.name === name);
   if (!a) return null;
-  return gh(env, a.url, 'application/octet-stream');
+  return gh(env, a.url, 'application/octet-stream', 'manual');
 }
 
 export default {
@@ -16,7 +16,8 @@ export default {
     const u = new URL(req.url);
     if (req.method !== 'GET') return new Response('', { status: 405 });
     if (u.pathname === '/catalog.json') {
-      const r = await asset(env, 'catalog', 'catalog.json');
+      let r = await asset(env, 'catalog', 'catalog.json');
+      if (r && r.status === 302) r = await fetch(r.headers.get('Location'));
       if (!r || !r.ok) return new Response('catalog unavailable', { status: 502 });
       const c = await r.json();
       for (const m of c.mods || []) {
@@ -30,8 +31,10 @@ export default {
     const m = u.pathname.match(/^\/dl\/([\w.-]+)\/([\w.-]+\.zip)$/);
     if (m) {
       const r = await asset(env, m[1], m[2]);
-      if (!r || !r.ok) return new Response('not found', { status: 404 });
-      return new Response(r.body, { headers: { 'Content-Type': 'application/zip', 'Content-Length': r.headers.get('Content-Length') || '' } });
+      // Only a short redirect goes through Cloudflare; the file itself comes from GitHub's signed link (no token in it).
+      const loc = r && r.headers.get('Location');
+      if (!loc) return new Response('not found', { status: 404 });
+      return new Response(null, { status: 302, headers: { Location: loc, 'Cache-Control': 'no-store' } });
     }
     return new Response('', { status: 404 });
   },
