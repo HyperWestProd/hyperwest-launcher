@@ -251,6 +251,20 @@ fn build_overview_with(app: &AppHandle, catalog_error: String) -> Overview {
 
 // ------------------------------------------------------------------ actions
 
+#[tauri::command]
+async fn key_ok() -> Result<bool, String> {
+    tauri::async_runtime::spawn_blocking(|| net::check_key(&net::key())).await.map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn key_set(key: String) -> Result<bool, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let ok = net::check_key(&key)?;
+        if ok { net::set_key(&key); }
+        Ok(ok)
+    }).await.map_err(|e| e.to_string())?
+}
+
 fn log(app: &AppHandle, mod_id: &str, line: &str) {
     let _ = app.emit("log", serde_json::json!({ "mod": mod_id, "line": line }));
 }
@@ -611,6 +625,8 @@ fn main() {
         .plugin(tauri_plugin_dialog::init())
         .manage(AppState { busy: Mutex::new(false), version_cache: Mutex::new(None) })
         .invoke_handler(tauri::generate_handler![
+            key_ok,
+            key_set,
             get_overview,
             check_updates,
             setup_defaults,

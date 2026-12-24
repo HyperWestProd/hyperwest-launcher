@@ -15,6 +15,9 @@ export default {
   async fetch(req, env) {
     const u = new URL(req.url);
     if (req.method !== 'GET') return new Response('', { status: 405 });
+    // Temporary access password (Worker secret HW_PASSWORD, set from GitHub secret LAUNCHER_PASSWORD).
+    if (env.HW_PASSWORD && req.headers.get('X-HW-Key') !== env.HW_PASSWORD) return new Response('password required', { status: 401 });
+    if (u.pathname === '/auth') return new Response('ok');
     if (u.pathname === '/catalog.json') {
       let r = await asset(env, 'catalog', 'catalog.json');
       if (r && r.status === 302) r = await fetch(r.headers.get('Location'));

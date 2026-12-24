@@ -1,6 +1,6 @@
 // Interface texts: Russian, Ukrainian, English.
 const L = {
-  ru: {
+  ru: { pw_t: 'Вход', pw_sub: 'Введи пароль от HyperWest Mods', pw_bad: 'Неверный пароль', pw_go: 'Войти',
     brand_sub: 'лаунчер', home: 'Главная', mymods: 'Мои моды', updates: 'Обновления', settings: 'Настройки', mods: 'Моды',
     hello: 'Привет, пилот', avail: (n) => `доступно модов: ${n}`, installed_n: (n) => `установлено: ${n}`,
     st_installed: '● Установлен', st_update: '● Обновление', st_broken: '● Слетел', st_not_installed: 'Не установлен',
@@ -36,7 +36,7 @@ const L = {
     w4_t: 'Всё готово', w4_d: 'Проверь пути и жми «Начать».', w_back: 'Назад', w_next: 'Далее', w_finish: 'Начать',
     w_skip_dcs: 'DCS не найден? Укажи путь вручную через «Обзор…».',
   },
-  uk: {
+  uk: { pw_t: 'Вхід', pw_sub: 'Введи пароль від HyperWest Mods', pw_bad: 'Невірний пароль', pw_go: 'Увійти',
     brand_sub: 'лаунчер', home: 'Головна', mymods: 'Мої моди', updates: 'Оновлення', settings: 'Налаштування', mods: 'Моди',
     hello: 'Привіт, пілоте', avail: (n) => `доступно модів: ${n}`, installed_n: (n) => `встановлено: ${n}`,
     st_installed: '● Встановлено', st_update: '● Оновлення', st_broken: '● Злетів', st_not_installed: 'Не встановлено',
@@ -72,7 +72,7 @@ const L = {
     w4_t: 'Усе готово', w4_d: 'Перевір шляхи і тисни «Почати».', w_back: 'Назад', w_next: 'Далі', w_finish: 'Почати',
     w_skip_dcs: 'DCS не знайдено? Вкажи шлях вручну через «Огляд…».',
   },
-  en: {
+  en: { pw_t: 'Sign in', pw_sub: 'Enter the HyperWest Mods password', pw_bad: 'Wrong password', pw_go: 'Sign in',
     brand_sub: 'launcher', home: 'Home', mymods: 'My mods', updates: 'Updates', settings: 'Settings', mods: 'Mods',
     hello: 'Hello, pilot', avail: (n) => `mods available: ${n}`, installed_n: (n) => `installed: ${n}`,
     st_installed: '● Installed', st_update: '● Update', st_broken: '● Broken', st_not_installed: 'Not installed',

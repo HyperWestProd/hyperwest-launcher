@@ -18,8 +18,10 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           GH_TOKEN_VALUE: ${{ secrets.MODS_READ_TOKEN }}
+          HW_PASSWORD_VALUE: ${{ secrets.LAUNCHER_PASSWORD }}
         run: |
           curl -s -o /dev/null -w 'subdomain: %{http_code}\n' -X PUT -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" -H 'Content-Type: application/json' \
             --data '{"subdomain":"hyperwest"}' "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/subdomain" || true
           npx -y wrangler@3 deploy
           printf '%s' "$GH_TOKEN_VALUE" | npx -y wrangler@3 secret put GH_TOKEN
+          if [ -n "$HW_PASSWORD_VALUE" ]; then printf '%s' "$HW_PASSWORD_VALUE" | npx -y wrangler@3 secret put HW_PASSWORD; fi

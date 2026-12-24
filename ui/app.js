@@ -392,7 +392,37 @@ document.addEventListener('click', async (ev) => {
 });
 
 // ------------------------------------------------------------ start
+async function forceUpdate() {
+  // temporary: every launcher installs a newer version on start
+  try { lu = await call('launcher_update_info'); } catch (e) { return; }
+  if (!lu || !lu.available) return;
+  $('main').innerHTML = `<h1>${esc(tr('b_lu'))} ${esc(lu.latest)}</h1><div class="sub">…</div>`;
+  try { await call('launcher_update_apply'); } catch (e) { toast(String(e), true); }
+}
+
+function askKey(bad) {
+  return new Promise((done) => {
+    $('main').innerHTML = `<div style="max-width:360px;margin:80px auto;text-align:center">
+      <h1>${esc(tr('pw_t'))}</h1><div class="sub">${esc(bad ? tr('pw_bad') : tr('pw_sub'))}</div>
+      <input id="pw" type="password" style="width:100%;margin:16px 0;height:40px" autofocus>
+      <button class="btn p" id="pwGo" style="width:100%;justify-content:center">${esc(tr('pw_go'))}</button></div>`;
+    const go = async () => {
+      let ok = false;
+      try { ok = await call('key_set', { key: $('pw').value }); } catch (e) { toast(String(e), true); return; }
+      if (ok) done(); else askKey(true).then(done);
+    };
+    $('pwGo').onclick = go;
+    $('pw').onkeydown = (e) => { if (e.key === 'Enter') go(); };
+  });
+}
+
 (async () => {
+  if (T) {
+    await forceUpdate();
+    let ok = false;
+    try { ok = await call('key_ok'); } catch (e) { ok = true; /* offline: cached catalog only */ }
+    if (!ok) await askKey(false);
+  }
   try { ov = await call('get_overview'); }
   catch (e) { $('main').innerHTML = `<h1>Error</h1><div class="sub">${esc(e)}</div>`; return; }
   LANG = ov.settings.lang || ((navigator.language || 'en').startsWith('uk') ? 'uk' : (navigator.language || '').startsWith('ru') ? 'ru' : 'en');

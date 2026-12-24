@@ -40,7 +40,7 @@ pub fn ensure_package(m: &Mod, progress: &dyn Fn(u64, u64)) -> Result<PathBuf, S
         .download
         .as_ref()
         .ok_or_else(|| crate::i18n::t("no_link", &[]))?;
-    let resp = agent().get(&d.url).call().map_err(|e| crate::i18n::t("dl_failed", &[&e.to_string()]))?;
+    let resp = get(&d.url).map_err(|e| crate::i18n::t("dl_failed", &[&e.to_string()]))?;
     let mut reader = resp.into_reader();
     let mut data: Vec<u8> = Vec::with_capacity(d.size as usize);
     let mut buf = vec![0u8; 256 * 1024];
@@ -83,4 +83,34 @@ pub fn ensure_package(m: &Mod, progress: &dyn Fn(u64, u64)) -> Result<PathBuf, S
     }
     std::fs::write(dir.join(READY), &m.version).map_err(|e| e.to_string())?;
     Ok(dir)
+}
+
+pub const SERVER: &str = "https://hyperwest-mods.hyperwest.workers.dev";
+
+fn key_path() -> std::path::PathBuf {
+    crate::state::dir().join("access.key")
+}
+
+pub fn key() -> String {
+    std::fs::read_to_string(key_path()).unwrap_or_default().trim().to_string()
+}
+
+pub fn set_key(k: &str) {
+    let _ = std::fs::create_dir_all(crate::state::dir());
+    let _ = std::fs::write(key_path(), k.trim());
+}
+
+/// GET that adds the access password for our mods server.
+pub fn get(url: &str) -> Result<ureq::Response, ureq::Error> {
+    let r = agent().get(url);
+    if url.starts_with(SERVER) { r.set("X-HW-Key", &key()).call() } else { r.call() }
+}
+
+/// true = password accepted by the server.
+pub fn check_key(k: &str) -> Result<bool, String> {
+    match agent().get(&format!("{SERVER}/auth")).set("X-HW-Key", k.trim()).call() {
+        Ok(_) => Ok(true),
+        Err(ureq::Error::Status(401, _)) => Ok(false),
+        Err(e) => Err(crate::i18n::t("offline", &[&e.to_string()])),
+    }
 }

@@ -153,7 +153,7 @@ pub fn refresh() -> Result<Catalog, String> {
         if i > 0 {
             std::thread::sleep(std::time::Duration::from_secs(2 * i));
         }
-        match crate::net::agent().get(CATALOG_URL).call() {
+        match crate::net::get(CATALOG_URL) {
             Ok(r) => match r.into_string() {
                 Ok(t) => { text = Some(t); break; }
                 Err(e) => last = e.to_string(),
