@@ -238,7 +238,6 @@ function pageFamily(fid) {
   const touches = s.ms.some((m) => m.touches_dcs);
   const m0 = s.ms[0];
   const kv = (k, v) => `<div class="kv">${esc(k)}<b>${v}</b></div>`;
-  const target = touches ? `${ov.env.dcs_path} + ${ov.env.saved_games}` : ov.env.saved_games;
   return `<div class="crumb"><a data-go="home">${esc(tr('mods'))}</a> / <b>${esc(f.name)}</b></div>
     <div class="hero">${tile(f, 48)}
       <div style="flex:1"><h1>${esc(f.name)}</h1><div class="sub" style="font-size:15px">${esc(f.desc)}</div>
@@ -249,9 +248,6 @@ function pageFamily(fid) {
       <div><div class="panel">
         ${kv(tr('info_author'), 'HyperWest Mods')}
         ${kv(tr('info_online'), `<span style="color:${touches ? 'var(--warn)' : 'var(--ok)'}">${esc(touches ? tr('ic_bad') : tr('ic_ok'))}</span>`)}
-        ${kv(tr('info_source'), `<a class="lnk" data-open="${esc(ov.repo_url)}/releases">GitHub · HyperWest Mods</a>`)}
-        ${kv(tr('info_files'), m0 && m0.package_dir ? `<a class="lnk" data-open="${esc(m0.package_dir)}" title="${esc(m0.package_dir)}">${esc(tr('open'))}</a>` : `<span style="color:var(--dim)">${esc(tr('not_downloaded'))}</span>`)}
-        ${kv(tr('info_target'), `<a class="lnk" data-open="${esc(ov.env.saved_games)}" title="${esc(target)}">${esc(touches ? 'DCS + Saved Games' : 'Saved Games\\DCS')}</a>`)}
       </div></div>
     </div>`;
 }

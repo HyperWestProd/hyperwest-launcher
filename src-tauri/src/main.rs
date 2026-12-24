@@ -286,7 +286,7 @@ fn run_ps1(app: &AppHandle, ctx: &Ctx, m: &Mod, dir: &Path, script: &str, args: 
          try {{ {} ; exit $LASTEXITCODE }} catch {{ Write-Output (\"ERROR: \" + $_.Exception.Message); exit 1 }}",
         parts.join(" ")
     );
-    log(app, &m.id, &format!("> {}", script_path.display()));
+    {}
     let mut child = env::hidden(
         Command::new("powershell.exe")
             .args(["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", &command])
@@ -302,13 +302,13 @@ fn run_ps1(app: &AppHandle, ctx: &Ctx, m: &Mod, dir: &Path, script: &str, args: 
     let (a1, id1) = (app.clone(), m.id.clone());
     let t1 = std::thread::spawn(move || {
         for l in BufReader::new(out).split(b'\n').map_while(Result::ok) {
-            log(&a1, &id1, String::from_utf8_lossy(&l).trim_end());
+            let l = String::from_utf8_lossy(&l); if l.trim_start().starts_with("ERROR") { log(&a1, &id1, l.trim_end()); }
         }
     });
     let (a2, id2) = (app.clone(), m.id.clone());
     let t2 = std::thread::spawn(move || {
         for l in BufReader::new(err).split(b'\n').map_while(Result::ok) {
-            log(&a2, &id2, String::from_utf8_lossy(&l).trim_end());
+            let l = String::from_utf8_lossy(&l); if l.trim_start().starts_with("ERROR") { log(&a2, &id2, l.trim_end()); }
         }
     });
     let status = child.wait().map_err(|e| e.to_string())?;
@@ -351,7 +351,7 @@ fn run_copy(app: &AppHandle, ctx: &Ctx, m: &Mod, dir: &Path, install: bool, for_
         for c in copies {
             let to = ctx.resolve(&c.to, m);
             let n = copy_dir(&dir.join(&c.from), &to)?;
-            log(app, &m.id, &t("copied", &[&n.to_string(), &to.display().to_string()]));
+            {}
         }
     } else {
         for r in remove {
@@ -364,7 +364,7 @@ fn run_copy(app: &AppHandle, ctx: &Ctx, m: &Mod, dir: &Path, install: bool, for_
                 continue;
             };
             res.map_err(|e| format!("{}: {e}", p.display()))?;
-            log(app, &m.id, &t("removed", &[&p.display().to_string()]));
+            {}
         }
     }
     Ok(())
@@ -383,18 +383,18 @@ fn run_runner(app: &AppHandle, ctx: &Ctx, m: &Mod, dir: &Path, install: bool, fo
 fn get_package(app: &AppHandle, m: &Mod) -> Result<PathBuf, String> {
     let dir = net::package_dir(&m.id, &m.version);
     if net::is_ready(&dir) {
-        log(app, &m.id, &t("using_pkg", &[&dir.display().to_string()]));
+        {}
         return Ok(dir);
     }
     if let Some(d) = &m.download {
-        log(app, &m.id, &t("downloading", &[&d.url]));
+        {}
     }
     let (a, id) = (app.clone(), m.id.clone());
     let dir = net::ensure_package(m, &move |done, total| {
         let pct = if total > 0 { done * 100 / total } else { 0 };
         let _ = a.emit("progress", serde_json::json!({ "mod": id, "pct": pct }));
     })?;
-    log(app, &m.id, &t("saved_to", &[&dir.display().to_string()]));
+    {}
     Ok(dir)
 }
 
@@ -425,7 +425,7 @@ fn do_action(app: &AppHandle, m: &Mod, install: bool) -> Result<(), String> {
                 }
             }
         }
-        log(app, &m.id, &t("install_to", &[&if m.touches_dcs { format!("{} + {}", ctx.dcs.display(), ctx.sg.display()) } else { ctx.sg.display().to_string() }]));
+        {}
         run_runner(app, &ctx, m, &dir, true, false)?;
     } else {
         log(app, &m.id, &t("hdr_remove", &[&title]));
