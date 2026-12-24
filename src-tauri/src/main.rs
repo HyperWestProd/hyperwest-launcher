@@ -245,7 +245,7 @@ fn build_overview_with(app: &AppHandle, catalog_error: String) -> Overview {
         mods,
         patch: PatchInfo { changed: !from.is_empty() && !version.is_empty(), from, to: version, broken },
         launcher_version: app.package_info().version.to_string(),
-        repo_url: "https://github.com/HyperWestProd/hyperwest-mods".into(),
+        repo_url: String::new(),
     }
 }
 

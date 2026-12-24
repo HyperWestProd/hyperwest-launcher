@@ -126,7 +126,7 @@ fn yes() -> bool {
 }
 
 pub const CATALOG_URL: &str =
-    "https://github.com/HyperWestProd/hyperwest-mods/releases/download/catalog/catalog.json";
+    "https://hyperwest-mods.hyperwest.workers.dev/catalog.json";
 
 /// Built into the .exe: used only when there is no internet and no saved copy.
 pub fn builtin() -> Catalog {
@@ -147,12 +147,21 @@ pub fn load() -> Catalog {
 
 /// Downloads catalog.json from GitHub and saves it. Returns an error text when offline.
 pub fn refresh() -> Result<Catalog, String> {
-    let text = crate::net::agent()
-        .get(CATALOG_URL)
-        .call()
-        .map_err(|e| crate::i18n::t("offline", &[&e.to_string()]))?
-        .into_string()
-        .map_err(|e| e.to_string())?;
+    let mut last = String::new();
+    let mut text = None;
+    for i in 0..3 {
+        if i > 0 {
+            std::thread::sleep(std::time::Duration::from_secs(2 * i));
+        }
+        match crate::net::agent().get(CATALOG_URL).call() {
+            Ok(r) => match r.into_string() {
+                Ok(t) => { text = Some(t); break; }
+                Err(e) => last = e.to_string(),
+            },
+            Err(e) => last = e.to_string(),
+        }
+    }
+    let text = text.ok_or_else(|| crate::i18n::t("offline", &[&last]))?;
     let cat: Catalog = serde_json::from_str(&text).map_err(|e| crate::i18n::t("bad_catalog", &[&e.to_string()]))?;
     let _ = std::fs::write(cache_path(), &text);
     Ok(cat)

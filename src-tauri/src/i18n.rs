@@ -24,7 +24,7 @@ pub fn t(key: &str, args: &[&str]) -> String {
         "dl_broken" => ("Скачивание прервалось: {0}", "Завантаження перервалося: {0}", "Download interrupted: {0}"),
         "bad_hash" => ("Скачанный файл повреждён (не совпала контрольная сумма). Попробуй ещё раз.", "Завантажений файл пошкоджено (не збіглася контрольна сума). Спробуй ще раз.", "The downloaded file is damaged (checksum mismatch). Please try again."),
         "bad_zip" => ("Архив не открылся: {0}", "Архів не відкрився: {0}", "Could not open the archive: {0}"),
-        "offline" => ("Нет связи с GitHub: {0}", "Немає зв'язку з GitHub: {0}", "Cannot reach GitHub: {0}"),
+        "offline" => ("Сервер модов недоступен, проверь интернет или попробуй с VPN. Установленные моды работают. ({0})", "Сервер модів недоступний, перевір інтернет або спробуй з VPN. Встановлені моди працюють. ({0})", "Mod server unreachable, check your internet or try a VPN. Installed mods keep working. ({0})"),
         "bad_catalog" => ("Каталог модов повреждён: {0}", "Каталог модів пошкоджено: {0}", "Mod catalog is damaged: {0}"),
         "no_script" => ("Не найден установщик: {0}", "Не знайдено інсталятор: {0}", "Installer not found: {0}"),
         "no_ps" => ("Не удалось запустить PowerShell: {0}", "Не вдалося запустити PowerShell: {0}", "Could not start PowerShell: {0}"),
