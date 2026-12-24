@@ -14,6 +14,7 @@ const I = {
   heli: (c) => sv(18, c, 1.9, `<path d="M2 5h16M10 5v3"/><path d="M5 13c0-2.8 2.2-5 5-5h2c2.5 0 4 2 4 4.5V14H5z"/><path d="M16 11h6M7 17h9"/>`),
   gear: (c) => sv(18, c, 1.9, `<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/>`),
   warn: (c) => sv(22, c, 2, `<path d="M10.3 3.9L1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0zM12 9v4M12 17h.01"/>`),
+  broom: (c, s = 18) => sv(s, c, 1.9, `<path d="M20 3l-7.5 8"/><path d="M9 9.5l6 5.5-3.5 6H4l1.5-3.5L3.5 16z"/><path d="M8 20.5l1.5-3"/>`),
   dl: (c) => sv(16, c, 2.2, `<path d="M12 3v12M7 10l5 5 5-5M5 21h14"/>`),
   check: (c) => sv(14, c, 2.6, `<path d="M20 6L9 17l-5-5"/>`),
   bigheli: (c) => `<svg width="44" height="30" viewBox="0 0 44 30" fill="none" stroke="${c}" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4h30M18 4v4"/><path d="M8 17c0-5 4-9 9-9h3c4.5 0 7 3.5 7 8v2H8z"/><path d="M27 13h12M38 9v8M13 23h14M15 18v5M24 18v5"/></svg>`,

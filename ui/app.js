@@ -9,6 +9,7 @@ let busy = null;          // mod id (or 'all') being worked on
 let lu = null;            // launcher update info
 let luBusy = null;        // null or download percent
 let gate = null;          // access code screen: { changed, video, val, bad, wait }
+let cl = null;            // DCS cleanup page: { info, on, days, ask, run, done }
 let wiz = null;           // first-run setup: { step, s: settings, chk: path check }
 
 async function call(cmd, args) {
@@ -164,6 +165,7 @@ function renderSide() {
     nav('home', 'home', tr('home')) +
     nav('mymods', 'box', tr('mymods'), brokenN ? `<span class="b">${brokenN}</span>` : '') +
     nav('updates', 'upd', tr('updates'), updN ? `<span class="b" style="background:var(--acc)">${updN}</span>` : '') +
+    nav('cleanup', 'broom', tr('cleanup')) +
     `<div class="sh">${esc(tr('mods'))}</div>` +
     ov.families.map((f) => `<button class="mini ${page.name === 'family' && page.id === f.id ? 'on' : ''}" data-fam="${esc(f.id)}"><div class="mi" style="background:${G[iconKey(f)]}">${I[iconKey(f)]('#fff', 15)}</div>${esc(f.name)}</button>`).join('') +
     `<div class="foot">${nav('settings', 'gear', tr('settings'))}Launcher ${esc(ov.launcher_version)}${lu && lu.available
@@ -285,6 +287,97 @@ function pageUpdates() {
     <div class="list" style="margin-top:22px">${ms.map((m) => modRow(m, true)).join('')}</div>`;
 }
 
+// ------------------------------------------------------------ DCS cleanup
+const CL_ROWS = [ // id, group, tag, pill colour
+  ['shaders', 1, 'cl_safe', 'ok'], ['dxcache', 1, 'cl_shared', 'up'], ['amdcache', 1, 'cl_shared', 'up'], ['d3dcache', 1, 'cl_shared', 'up'],
+  ['temp', 2, 'cl_safe', 'ok'], ['logs', 2, 'cl_safe', 'ok'], ['tracks', 2, 'cl_rec', 'up'],
+];
+const clNum = (n) => (LANG === 'en' ? String(n) : String(n).replace('.', ','));
+function clSize(b) {
+  if (b >= 1e9) return clNum((b / 1e9).toFixed(1)) + ' ' + tr('cl_gb');
+  if (b >= 1e6) return Math.round(b / 1e6) + ' ' + tr('cl_mb');
+  return Math.ceil(b / 1e3) + ' ' + tr('cl_kb');
+}
+const clItem = (id) => cl.info && cl.info.items.find((i) => i.id === id);
+const clBytes = (id) => (id === 'tracks' ? ((cl.info && cl.info.tracks.find((x) => x[0] === cl.days)) || [0, 0])[1] : (clItem(id) || { size: 0 }).size);
+const clPicked = () => CL_ROWS.map((r) => r[0]).filter((id) => cl.on.has(id) && clBytes(id) > 0);
+
+async function clLoad() {
+  if (!cl) cl = { info: null, on: new Set(['shaders', 'temp', 'logs']), days: 7, ask: false, run: false, done: null };
+  try { cl.info = await call('cleanup_info'); } catch (e) { toast(String(e), true); }
+  if (page.name === 'cleanup') render();
+}
+
+async function clRun() {
+  if (busy || cl.run) return;
+  const ids = clPicked();
+  cl.ask = false; cl.run = true; cl.done = null; busy = 'cleanup';
+  render();
+  try {
+    const r = await call('cleanup_run', { ids, trackDays: cl.days });
+    cl.done = { ...r, shaders: ids.some((i) => ['shaders', 'dxcache', 'amdcache', 'd3dcache'].includes(i)) };
+    if (!r.skipped) ids.forEach((i) => cl.on.delete(i));
+  } catch (e) { toast(String(e), true); }
+  cl.run = false; busy = null;
+  await clLoad();
+  $('main').scrollTop = 0; // the result is at the top
+}
+
+function clRow([id, , tag, color]) {
+  const it = clItem(id);
+  if (cl.info && !it.found) return ''; // no such folder on this PC
+  const size = clBytes(id), on = cl.on.has(id) && (!cl.info || size > 0);
+  const age = id === 'tracks' ? `<select data-cldays aria-label="${esc(tr('cl_tracks'))}">${[7, 30, 0].map((d) => `<option value="${d}" ${cl.days === d ? 'selected' : ''}>${esc(tr('cl_d' + d))}</option>`).join('')}</select>` : '';
+  return `<div class="clrow ${on ? 'on' : ''}"><label><input type="checkbox" data-clid="${id}" ${on ? 'checked' : ''} ${!size || cl.run ? 'disabled' : ''}>
+    <span><span class="n">${esc(tr('cl_' + id))}<span class="pill ${color}">${esc(tr(tag))}</span></span><span class="sb">${esc(tr(`cl_${id}_d`))}</span></span></label>
+    ${age}<b>${!cl.info ? '…' : size ? clSize(size) : esc(tr('cl_empty'))}</b></div>`;
+}
+
+function clDone() {
+  const d = cl.done;
+  const text = [d.shaders ? tr('cl_done_sh') : '', d.binned ? tr('cl_done_bin', clSize(d.binned)) : '', d.skipped ? tr('cl_done_skip', d.skipped) : '', d.no_bin ? tr('cl_done_nobin') : ''].filter(Boolean).join(' ');
+  return alertBox('good', I.check('#34D399'), esc(d.freed ? tr('cl_done', clSize(d.freed)) : tr('cl_done0')), esc(text), '');
+}
+
+function pageCleanup() {
+  const running = cl.info && cl.info.running, ids = clPicked(), total = ids.reduce((a, i) => a + clBytes(i), 0);
+  const group = (n) => {
+    const rows = CL_ROWS.filter((r) => r[1] === n).map(clRow).join('');
+    return rows ? `<div class="sec"><h2>${esc(tr('cl_g' + n))}</h2></div><div class="list">${rows}</div>` : '';
+  };
+  const hint = running ? 'cl_hint_run' : !cl.info ? 'cl_wait' : ids.length ? 'cl_hint_ok' : 'cl_hint_none';
+  return `<h1>${esc(tr('cleanup'))}</h1><div class="sub">${esc(tr('cl_sub'))}</div>
+    ${running ? alertBox('', I.warn('#F87171'), esc(tr('cl_run_t')), esc(tr('cl_run_d')), `<button class="btn" data-clre>${esc(tr('cl_recheck'))}</button>`) : ''}
+    ${cl.done ? clDone() : ''}
+    <div class="clcols"><div>${group(1)}${group(2)}</div>
+      <div class="panel clkeep"><b>${esc(tr('cl_keep'))}</b>${tr('cl_keep_l').map((x) => `<div>${esc(x)}</div>`).join('')}</div></div>
+    <div class="clbar"><div><b>${esc(ids.length ? tr('cl_sel', ids.length, clSize(total)) : tr('cl_none'))}</b><div class="sub">${esc(tr(hint))}</div></div><span class="sp"></span>
+      <button class="btn p" data-clgo ${running || !ids.length || busy ? 'disabled' : ''}>${cl.run ? spinner : I.broom('#1C0B00')}${esc(tr('cl_go'))}</button></div>`;
+}
+
+function renderAsk() {
+  const ids = clPicked(), lines = [];
+  if (ids.includes('tracks')) lines.push(tr('cl_ask_rec', clSize(clBytes('tracks'))));
+  if (ids.some((i) => ['dxcache', 'amdcache', 'd3dcache'].includes(i))) lines.push(tr('cl_ask_shared'));
+  return `<div class="clask"><div class="wbox" role="dialog" aria-modal="true"><h2>${esc(tr('cl_ask'))}</h2>${lines.map((x) => `<div class="d">${esc(x)}</div>`).join('')}
+    <div class="wnav"><span class="sp"></span><button class="btn" data-clno>${esc(tr('cl_cancel'))}</button><button class="btn p" data-clyes>${esc(tr('cl_go'))}</button></div></div></div>`;
+}
+
+document.addEventListener('change', (ev) => {
+  const d = ev.target.dataset || {};
+  if (d.clid) { cl.on[ev.target.checked ? 'add' : 'delete'](d.clid); cl.done = null; render(); }
+  if ('cldays' in d) { cl.days = Number(ev.target.value); cl.done = null; render(); }
+});
+document.addEventListener('click', (ev) => {
+  const hit = (a) => { const b = ev.target.closest(`[${a}]`); return b && !b.disabled; };
+  if (hit('data-clre')) clLoad();
+  if (hit('data-clno')) { cl.ask = false; render(); }
+  if (hit('data-clyes')) clRun();
+  if (hit('data-clgo')) {
+    if (clPicked().some((i) => ['tracks', 'dxcache', 'amdcache', 'd3dcache'].includes(i))) { cl.ask = true; render(); } else clRun();
+  }
+});
+
 // path fields (setup and settings)
 function pathField(key, label, val, ok, okText, badText) {
   return `<div class="field"><label>${esc(label)}</label>
@@ -350,11 +443,11 @@ function render() {
   renderTop();
   renderSide();
   const p = page.name;
-  $('main').innerHTML = p === 'family' ? pageFamily(page.id) : p === 'settings' ? pageSettings() : p === 'mymods' ? pageMyMods() : p === 'updates' ? pageUpdates() : pageHome();
-  const old = document.querySelector('.wiz');
-  if (old) old.remove();
+  $('main').innerHTML = p === 'family' ? pageFamily(page.id) : p === 'settings' ? pageSettings() : p === 'mymods' ? pageMyMods() : p === 'updates' ? pageUpdates() : p === 'cleanup' ? pageCleanup() : pageHome();
+  document.querySelectorAll('.wiz,.clask').forEach((x) => x.remove());
   if (gate) document.querySelector('.win').insertAdjacentHTML('beforeend', renderGate());
   else if (wiz && wiz.first) document.querySelector('.win').insertAdjacentHTML('beforeend', renderWizard());
+  else if (p === 'cleanup' && cl.ask) document.querySelector('.win').insertAdjacentHTML('beforeend', renderAsk());
 }
 
 // typing in a path field: re-check paths (setup and settings)
@@ -384,7 +477,7 @@ document.addEventListener('click', async (ev) => {
   if (el.hasAttribute('data-lupdate')) return updateLauncher();
   if (el.hasAttribute('data-wnext')) { wiz.step++; return render(); }
   if (el.hasAttribute('data-wback')) { wiz.step--; return render(); }
-  if (d.go) { page = { name: d.go }; if (!(wiz && wiz.first)) wiz = null; return render(); }
+  if (d.go) { page = { name: d.go }; if (!(wiz && wiz.first)) wiz = null; if (d.go === 'cleanup') { if (cl) { cl.ask = false; cl.done = null; } clLoad(); } return render(); }
   if (d.fam) { page = { name: 'family', id: d.fam }; if (!(wiz && wiz.first)) wiz = null; return render(); }
   if (d.open) return call('open_path', { path: d.open }).catch((e) => toast(String(e), true));
   if (d.browse) {
@@ -502,6 +595,14 @@ function demo(cmd, args) {
   if (cmd === 'setup_defaults') return Promise.resolve({ ...d.settings, mods_base: 'C:\\Users\\pilot\\Documents' });
   if (cmd === 'check_paths') return Promise.resolve({ dcs_ok: true, dcs_version: '2.9.22.1234', sg_ok: true, mods_ok: true, mods_dir: (args.settings.mods_base || '') + '\\HyperWest Mods' });
   if (cmd === 'launcher_update_info') return Promise.resolve({ current: '0.3.7', latest: '0.3.8', available: location.hash.includes('lu'), notes: 'Новые языки', error: '' });
+  if (cmd === 'cleanup_info') {
+    const z = demo.cleaned ||= new Set(), n = (id, b) => (z.has(id) ? 0 : b);
+    return Promise.resolve({ running: location.hash.includes('running'), items: [['shaders', 17e6], ['dxcache', 13e8], ['amdcache', 6e8], ['d3dcache', 549e6], ['temp', 34e7], ['logs', 22e6], ['tracks', 19e8]].map(([id, b]) => ({ id, found: id !== (location.hash.includes('amd') ? 'dxcache' : 'amdcache'), size: n(id, b) })), tracks: [[7, n('tracks', 9e8)], [30, 0], [0, n('tracks', 19e8)]] });
+  }
+  if (cmd === 'cleanup_run') {
+    return demo('cleanup_info').then((i) => { const sum = (f) => i.items.filter((x) => args.ids.includes(x.id) && f(x)).reduce((a, x) => a + x.size, 0);
+      const r = { freed: sum((x) => x.id !== 'tracks'), binned: args.ids.includes('tracks') ? 9e8 : 0, skipped: 0, no_bin: false }; args.ids.forEach((x) => demo.cleaned.add(x)); return r; });
+  }
   if (cmd === 'run_action') return new Promise((r) => setTimeout(() => r(d), 800));
   return Promise.resolve(d);
 }

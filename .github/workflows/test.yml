@@ -1,0 +1,39 @@
+name: Test launcher
+
+# Checks a pull request on Windows. Publishes nothing.
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+      - name: Tests
+        run: cargo test --manifest-path src-tauri/Cargo.toml
+
+      # A launcher to try by hand. It has the number of the released version, so it does not replace itself on start.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install Tauri CLI
+        run: npm install
+      - name: Build
+        shell: bash
+        run: |
+          curl -fsSL "https://github.com/$GITHUB_REPOSITORY/releases/download/dev-build/latest.json" -o latest.json
+          node -p 'JSON.stringify({version: require("./latest.json").version})' > version.json
+          cat version.json
+          npx tauri build --no-bundle --config version.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: HyperWestLauncher-test
+          path: src-tauri/target/release/hyperwest-launcher.exe
