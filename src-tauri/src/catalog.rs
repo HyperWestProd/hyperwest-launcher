@@ -48,6 +48,9 @@ pub struct Mod {
     #[serde(default)]
     pub title_i18n: I18n,
     pub touches_dcs: bool,
+    /// "alpha" = a test version, the launcher marks it with a red ALPHA TEST plate
+    #[serde(default)]
+    pub stage: String,
     /// false = shown as "coming soon", cannot be installed (switched on GitHub, no launcher update needed)
     #[serde(default = "yes")]
     pub enabled: bool,
