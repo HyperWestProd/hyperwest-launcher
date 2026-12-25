@@ -125,6 +125,12 @@ pub fn access_video() -> String {
         .unwrap_or_default()
 }
 
+/// Download numbers for the settings page: { "launcher": 1, "mods": { "<mod id>": 1 } }.
+pub fn stats() -> Result<serde_json::Value, String> {
+    let text = get(&format!("{SERVER}/stats")).map_err(|e| e.to_string())?.into_string().map_err(|e| e.to_string())?;
+    serde_json::from_str(&text).map_err(|e| e.to_string())
+}
+
 /// true = password accepted by the server.
 pub fn check_key(k: &str) -> Result<bool, String> {
     if !k.trim().chars().all(|c| c.is_ascii_graphic()) {

@@ -716,6 +716,20 @@ function pathField(key, label, val, ok, okText, badText) {
     <div class="hint ${ok ? 'ok' : 'bad'}">${esc(ok ? okText : badText)}</div></div>`;
 }
 
+// Download numbers in small print at the end of the settings. No numbers (offline, old server): no line.
+let stats = null;
+async function loadStats() {
+  try { stats = await call('stats'); } catch (e) { return; }
+  if (page.name === 'settings') render();
+}
+function statsLine() {
+  if (!stats || !stats.mods) return '';
+  const sum = (f) => modsOf(f.id).reduce((n, m) => n + (stats.mods[m.id] || 0), 0);
+  const parts = ov.families.map((f) => [famName(f), sum(f)]).filter(([, n]) => n);
+  if (stats.launcher) parts.unshift([tr('dl_launcher'), stats.launcher]);
+  return parts.length ? `<div class="stats">${esc(tr('dl_n'))}: ${parts.map(([name, n]) => `${esc(name)} ${Number(n)}`).join(' · ')}</div>` : '';
+}
+
 function pageSettings() {
   const s = wiz ? wiz.s : ov.settings, c = wiz ? wiz.chk : null;
   return `<h1>${esc(tr('set_t'))}</h1><div class="sub">${esc(tr('set_sub'))}</div>
@@ -731,6 +745,7 @@ function pageSettings() {
         <span class="hint ${lu && (lu.available || lu.error) ? 'bad' : 'ok'}" style="margin:0">${lu ? esc(lu.error ? lu.error : lu.available ? tr('lu_new', lu.latest) : tr('lu_actual')) : ''}</span>
         <span class="sp"></span>
         ${lu && lu.available ? `<button class="btn p" data-lupdate ${luBusy !== null ? 'disabled' : ''}>${luBusy !== null ? spinner + ' ' + luBusy + '%' : esc(tr('b_lu'))}</button>` : `<button class="btn" data-lcheck>${esc(tr('b_lcheck'))}</button>`}</div></div>
+      ${statsLine()}
     </div>`;
 }
 
@@ -869,7 +884,7 @@ document.addEventListener('click', async (ev) => {
   if (el.hasAttribute('data-lupdate')) return updateLauncher();
   if (el.hasAttribute('data-wnext')) { wiz.step++; return render(); }
   if (el.hasAttribute('data-wback')) { wiz.step--; return render(); }
-  if (d.go) { if (motion) motion(); page = { name: d.go }; if (!(wiz && wiz.first)) wiz = null; if (d.go === 'cleanup') { if (cl) { cl.ask = false; cl.done = null; } clLoad(); } return render(); }
+  if (d.go) { if (motion) motion(); page = { name: d.go }; if (!(wiz && wiz.first)) wiz = null; if (d.go === 'cleanup') { if (cl) { cl.ask = false; cl.done = null; } clLoad(); } if (d.go === 'settings') loadStats(); return render(); }
   if (d.fam) return openMod(d.fam, el);
   if (d.open) return call('open_path', { path: d.open }).catch((e) => toast(String(e), true));
   if (d.browse) {
@@ -1028,6 +1043,7 @@ function demo(cmd, args) {
   if (cmd === 'key_ok') return Promise.resolve(!location.hash.includes('key'));
   if (cmd === 'access_info') return Promise.resolve({ video: location.hash.includes('novideo') ? '' : 'https://youtu.be/xxxxxxxxxxx', had_key: location.hash.includes('changed') });
   if (cmd === 'key_set') return Promise.resolve(args.key.trim().toUpperCase() === 'DEMO');
+  if (cmd === 'stats') return Promise.resolve({ launcher: 128, mods: { 'mig29-tablet': 28, litemap: 31, 'mig29-nvg': 19, 'mig29-lights': 19, 'shahed-238-ai': 7 } });
   if (cmd === 'setup_defaults') return Promise.resolve({ ...d.settings, mods_base: 'C:\\Users\\pilot\\Documents' });
   if (cmd === 'check_paths') return Promise.resolve({ dcs_ok: true, dcs_version: '2.9.22.1234', sg_ok: true, mods_ok: true, mods_dir: (args.settings.mods_base || '') + '\\HyperWest Mods' });
   if (cmd === 'launcher_update_info') return Promise.resolve({ current: '0.3.7', latest: '0.3.8', available: location.hash.includes('lu'), notes: 'Новые языки', error: '' });

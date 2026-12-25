@@ -31,6 +31,46 @@ async function access(env) {
   return cached; // on a GitHub hiccup: the last known code
 }
 
+// How many times the launcher installer and every mod (all its versions together) were downloaded, as GitHub counts it.
+const LAUNCHER = 'HyperWestProd/hyperwest-launcher';
+let counted = { at: 0, body: null };
+
+export function countMods(releases) {
+  const mods = {};
+  for (const r of releases) {
+    const cut = r.tag_name.lastIndexOf('-v'); // <mod id>-v<version>
+    if (cut < 1) continue;
+    const n = r.assets.filter((a) => a.name.endsWith('.zip')).reduce((s, a) => s + a.download_count, 0);
+    const id = r.tag_name.slice(0, cut);
+    mods[id] = (mods[id] || 0) + n;
+  }
+  return mods;
+}
+
+async function stats(env) {
+  if (Date.now() - counted.at < 300000) return counted.body;
+  const releases = [];
+  for (let page = 1; page <= 5; page++) {
+    const r = await gh(env, `https://api.github.com/repos/${REPO}/releases?per_page=100&page=${page}`);
+    if (!r.ok) return counted.body; // the last known numbers
+    const part = await r.json();
+    releases.push(...part);
+    if (part.length < 100) break;
+  }
+  // a new launcher release starts its counter from zero: the build keeps the sum of the earlier ones in downloads.json
+  let launcher = null;
+  const l = await gh(env, `https://api.github.com/repos/${LAUNCHER}/releases/tags/dev-build`);
+  if (l.ok) {
+    const assets = (await l.json()).assets;
+    const before = assets.find((a) => a.name === 'downloads.json');
+    const old = before ? await fetch(before.browser_download_url, { headers: { 'User-Agent': 'hyperwest-proxy' } }) : null;
+    const now = assets.find((a) => a.name === 'HyperWestLauncher-Setup.exe');
+    if (now && (!old || old.ok)) launcher = now.download_count + (old ? (await old.json()).setup || 0 : 0);
+  }
+  counted = { at: Date.now(), body: { launcher: launcher ?? (counted.body && counted.body.launcher), mods: countMods(releases) } };
+  return counted.body;
+}
+
 export default {
   async fetch(req, env) {
     const u = new URL(req.url);
@@ -44,6 +84,10 @@ export default {
       return new Response('password required', { status: 401 });
     }
     if (u.pathname === '/auth') return new Response('ok');
+    if (u.pathname === '/stats') {
+      const s = await stats(env);
+      return s ? Response.json(s, { headers: { 'Cache-Control': 'no-store' } }) : new Response('stats unavailable', { status: 502 });
+    }
     if (u.pathname === '/catalog.json') {
       let r = await asset(env, 'catalog', 'catalog.json');
       if (r && r.status === 302) r = await fetch(r.headers.get('Location'));

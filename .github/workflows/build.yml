@@ -48,6 +48,20 @@ jobs:
           printf '{\n  "version": "%s",\n  "url": "https://github.com/%s/releases/download/dev-build/HyperWestLauncher.exe",\n  "sha256": "%s",\n  "notes": "%s"\n}\n' "$V" "$GITHUB_REPOSITORY" "$SHA" "$MSG" > out/latest.json
           cat out/latest.json
 
+      # Publishing replaces the release and GitHub starts its counters from zero: keep the sum of all earlier releases.
+      - name: Keep the download counters
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" > releases.json
+          gh release download dev-build -p downloads.json -O before.json || echo '{}' > before.json
+          jq --slurpfile b before.json '
+            ([.[] | select(.tag_name == "dev-build") | .assets[]] | map({(.name): .download_count}) | add // {}) as $n
+            | { setup: (($b[0].setup // 0) + ($n["HyperWestLauncher-Setup.exe"] // 0)),
+                app: (($b[0].app // 0) + ($n["HyperWestLauncher.exe"] // 0)) }' releases.json > out/downloads.json
+          cat out/downloads.json
+
       - uses: actions/upload-artifact@v4
         with:
           name: HyperWestLauncher
@@ -59,7 +73,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release delete dev-build --yes --cleanup-tag || true
-          gh release create dev-build out/HyperWestLauncher.exe out/HyperWestLauncher-Setup.exe out/latest.json \
+          gh release create dev-build out/HyperWestLauncher.exe out/HyperWestLauncher-Setup.exe out/latest.json out/downloads.json \
             --prerelease --target "$GITHUB_SHA" \
             --title "HyperWest Launcher 0.3.${{ github.run_number }}" \
             --notes "Собрано автоматически из последнего изменения. HyperWestLauncher.exe можно запускать сразу, без установки."
