@@ -161,7 +161,11 @@ function put(el, html, always) {
   return true;
 }
 
+// Support channels in the top bar: seen on every screen.
+const renderSupport = () => put($('sup'), SUPPORT.map(([icon, name, url]) => `<button data-open="${url}" title="${esc(tr('support'))}: ${name}" aria-label="${esc(tr('support'))}: ${name}">${I[icon](19)}</button>`).join(''));
+
 function renderTop() {
+  renderSupport();
   $('brandSub').textContent = '· ' + tr('brand_sub');
   $('logTitle').textContent = tr('log');
   $('logClose').textContent = tr('hide');
@@ -957,6 +961,7 @@ document.addEventListener('click', (ev) => {
 });
 
 document.body.classList.toggle('ny', NY);
+renderSupport(); // there even if the start fails
 if (NY) $('garland').innerHTML = garland();
 
 document.addEventListener('click', (ev) => { if (ev.target.closest('[data-reboot]')) location.reload(); });
