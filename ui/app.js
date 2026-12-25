@@ -12,6 +12,7 @@ let gate = null;          // access code screen: { changed, video, val, bad, wai
 let cl = null;            // DCS cleanup page: { info, on, days, ask, run, done }
 let feat = null;          // home screen: the mod shown on the background
 let view = { tab: 0, shot: 0, big: false, from: 'mods' }; // mod page: open tab, screenshot, full window, where to go back
+let boot = null;           // first run: what the launcher is doing before the first screen (text key), or { err }
 let wiz = null;            // first-run setup: { step, s: settings, chk: path check }
 
 async function call(cmd, args) {
@@ -731,6 +732,20 @@ function pageSettings() {
 
 // ------------------------------------------------------------ first-run setup
 const WSTEPS = 4;
+const SUPPORT = [['telegram', 'Telegram', 'https://t.me/HyperWest_official'], ['discord', 'Discord', 'https://discord.gg/GeaySCyWnq']];
+// Where to ask for help: under every window of the first start.
+const support = () => `<div class="help"><span>${esc(tr('help'))}</span>${SUPPORT.map(([icon, name, url]) => `<button type="button" class="btn s" data-open="${url}">${I[icon]()}${name}</button>`).join('')}</div>`;
+// First run: nothing to show yet, so say what is going on (or what went wrong).
+function renderBoot() {
+  const err = boot.err;
+  const text = err ? err : forced ? `${tr('b_lu')} ${lu.latest}: ${luBusy}%` : tr(boot);
+  return `<div class="wiz photo"><div class="wbox gate boot"><img class="glogo" src="logo.png" alt="">
+    <h1>${esc(tr(err ? 'boot_err' : 'boot_t'))}</h1>
+    <div class="d">${err ? '' : spinner}<span>${esc(text)}</span></div>
+    ${err ? `<button class="btn p" data-reboot>${esc(tr('b_retry'))}</button>` : ''}
+    ${support()}</div></div>`;
+}
+
 function renderWizard() {
   const w = wiz, s = w.s, c = w.chk || {};
   let body = '';
@@ -749,6 +764,7 @@ function renderWizard() {
     ${body}
     <div class="wnav">${w.step > 1 ? `<button class="btn" data-wback>${esc(tr('w_back'))}</button>` : ''}<span class="sp"></span>
       ${w.step < WSTEPS ? `<button class="btn p" data-wnext ${okStep ? '' : 'disabled'}>${esc(tr('w_next'))}</button>` : `<button class="btn p" data-wfinish>${esc(tr('w_finish'))}</button>`}</div>
+    ${support()}
   </div></div>`;
 }
 
@@ -780,6 +796,7 @@ function pageHtml() {
 // The window over everything, if there is one.
 function overHtml() {
   if (gate) return renderGate();
+  if (boot) return renderBoot();
   if (wiz && wiz.first) return renderWizard();
   if (page.name === 'family' && view.big && PAGES[page.id]) return renderBig();
   return page.name === 'cleanup' && cl.ask ? renderAsk() : '';
@@ -872,10 +889,14 @@ document.addEventListener('click', async (ev) => {
 });
 
 // ------------------------------------------------------------ start
+// The answer of a slow step, or an error when it takes too long: the start must never wait forever.
+const within = (ms, p) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error('timeout')), ms))]);
+const bootSay = (key) => { if (boot) { boot = key; render(); } };
+
 let forced = false;
 async function forceUpdate() {
   // temporary: every launcher installs a newer version on start
-  try { lu = await call('launcher_update_info'); } catch (e) { return; }
+  try { lu = await within(8000, call('launcher_update_info')); } catch (e) { return; }
   if (!lu || !lu.available || busy) return;
   const page = () => { try { render(); } catch (e) { /* a page that cannot be drawn must not stop the update */ } };
   forced = true; busy = 'launcher'; luBusy = 0; page();
@@ -895,7 +916,8 @@ function renderGate() {
     <div class="d">${esc(tr(g.video ? (g.changed ? 'pw_new_d' : 'pw_d') : 'pw_sub'))}</div>
     ${steps}
     <div class="field ${g.bad ? 'bad' : ''}"><div class="in"><input id="pw" value="${esc(g.val)}" placeholder="${esc(tr('pw_ph'))}" autocomplete="off" spellcheck="false"><button class="btn p" ${g.wait ? 'disabled' : ''}>${esc(tr(g.wait ? 'pw_wait' : 'pw_go'))}</button></div>
-    <div class="gerr">${esc(g.bad ? tr('pw_bad') : '')}</div></div>
+    <div class="gerr">${esc(g.bad ? tr(g.link ? 'pw_link' : 'pw_bad') : '')}</div></div>
+    ${support()}
   </form></div>`;
 }
 
@@ -906,9 +928,11 @@ async function askKey() {
   gate = { changed: false, video: '', val: '', bad: false, wait: false, done: new Promise((r) => { ok = r; }) };
   gate.ok = ok;
   const g = gate;
-  try { const i = await call('access_info'); g.video = i.video; g.changed = i.had_key; } catch (e) { /* no hint, only the field */ }
+  const hint = call('access_info').then((i) => { g.video = i.video; g.changed = i.had_key; });
+  try { await within(2500, hint); } catch (e) { /* no hint yet, only the field */ }
   render();
   if ($('pw')) $('pw').focus();
+  hint.then(() => { if (gate === g) render(); }, () => {}); // a late hint is still shown
   return g.done;
 }
 
@@ -917,6 +941,8 @@ document.addEventListener('submit', async (ev) => {
   ev.preventDefault();
   const g = gate;
   if (!g || g.wait || !g.val.trim()) return;
+  g.link = /https?:|www\.|youtu/i.test(g.val); // the link to the video instead of the code from it
+  if (g.link) { g.bad = true; render(); return $('pw').focus(); }
   g.wait = true; g.bad = false; render();
   let ok = false;
   try { ok = await call('key_set', { key: g.val }); g.bad = !ok; } catch (e) { toast(String(e), true); }
@@ -933,28 +959,48 @@ document.addEventListener('click', (ev) => {
 document.body.classList.toggle('ny', NY);
 if (NY) $('garland').innerHTML = garland();
 
-(async () => {
-  try { ov = await call('get_overview'); }
-  catch (e) { $('main').innerHTML = `<h1>Error</h1><div class="sub">${esc(e)}</div>`; return; }
-  LANG = ov.settings.lang || ((navigator.language || 'en').startsWith('uk') ? 'uk' : (navigator.language || '').startsWith('ru') ? 'ru' : 'en');
+document.addEventListener('click', (ev) => { if (ev.target.closest('[data-reboot]')) location.reload(); });
+
+// First-run setup. A slow or failed search for DCS leaves the paths empty: the player can type them in.
+async function firstSetup() {
+  bootSay('boot_dcs');
+  let s = { ...ov.settings };
+  try { s = await within(15000, call('setup_defaults')); } catch (e) { console.error(e); }
+  wiz = { step: 1, s, chk: null, first: true };
+  const w = wiz, check = wizCheck();
+  try { await within(15000, check); } catch (e) { console.error(e); }
+  check.then(() => { if (wiz === w) render(); }, () => {}); // a late answer is still shown
+}
+
+async function start() {
+  LANG = (navigator.language || 'en').startsWith('uk') ? 'uk' : (navigator.language || '').startsWith('ru') ? 'ru' : 'en';
+  ov = await call('get_overview');
+  LANG = ov.settings.lang || LANG;
   document.documentElement.lang = LANG;
-  if (!ov.settings.setup_done && T) await call('set_lang', { lang: LANG });
-  if (ov.settings.setup_done) { try { render(); } catch (e) { console.error(e); } } // the window is ready at once, the checks go on behind it
+  const first = !ov.settings.setup_done;
+  if (first) boot = 'boot_upd';
+  try { render(); } catch (e) { console.error(e); } // the window is ready at once, the checks go on behind it
+  if (first && T) call('set_lang', { lang: LANG }).catch((e) => console.error(e));
   if (T) await forceUpdate();
+  bootSay('boot_code');
   let ok = true;
-  try { ok = await call('key_ok'); } catch (e) { /* offline: installed mods and the saved catalog still work */ }
+  try { ok = await within(15000, call('key_ok')); } catch (e) { /* offline: installed mods and the saved catalog still work */ }
   if (!ok) await askKey();
-  if (!ov.settings.setup_done) {
-    const s = await call('setup_defaults');
-    wiz = { step: 1, s, chk: null, first: true };
-    await wizCheck();
-  }
+  if (first) await firstSetup();
+  boot = null;
   render();
   if (!wiz) checkUpdates(false);
   setTimeout(() => flagships().forEach((f) => warm(`shots/${f.id}-bg.webp`)), 1500); // backgrounds of the home screen, when the start is over
   checkLauncher().then(() => { if (!busy) render(); });
   setInterval(() => { checkUpdates(false); checkLauncher().then(() => { if (!busy) render(); }); }, 30 * 60 * 1000);
-})();
+}
+
+start().catch((e) => {
+  console.error(e);
+  boot = { err: String((e && e.message) || e) };
+  document.querySelectorAll('.wiz').forEach((x) => x.remove());
+  document.querySelector('.win').insertAdjacentHTML('beforeend', renderBoot());
+});
 
 // ------------------------------------------------------------ demo data (browser preview only)
 function demo(cmd, args) {

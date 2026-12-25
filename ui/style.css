@@ -95,6 +95,10 @@ a.lnk:hover{text-decoration:underline}
 .glogo{display:block;width:64px;height:64px;border-radius:18px;margin-bottom:18px}
 .wiz.photo{background:linear-gradient(rgba(9,12,17,.5),rgba(9,12,17,.72)),url(shots/lights-9.webp) center/cover}
 .gate .gvid{width:100%;justify-content:center;height:46px}
+.help{display:flex;align-items:center;gap:10px;margin-top:22px;padding-top:18px;border-top:1px solid rgba(255,255,255,.1);color:var(--mut);font-size:13.5px}
+.help span{margin-right:auto}
+.boot .d{display:flex;align-items:center;gap:10px;margin:8px 0 0}
+.boot>.btn{margin-top:18px}
 .gsteps{margin:16px 0 18px;padding-left:20px;color:var(--mut);font-size:13.5px;line-height:1.8}
 .gerr{color:var(--bad);font-size:13px;min-height:18px;margin-top:8px}
 
