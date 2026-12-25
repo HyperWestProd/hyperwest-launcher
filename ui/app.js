@@ -10,7 +10,9 @@ let lu = null;            // launcher update info
 let luBusy = null;        // null or download percent
 let gate = null;          // access code screen: { changed, video, val, bad, wait }
 let cl = null;            // DCS cleanup page: { info, on, days, ask, run, done }
-let wiz = null;           // first-run setup: { step, s: settings, chk: path check }
+let feat = null;          // home screen: the mod shown on the background
+let view = { tab: 0, shot: 0, big: false, from: 'mods' }; // mod page: open tab, screenshot, full window, where to go back
+let wiz = null;            // first-run setup: { step, s: settings, chk: path check }
 
 async function call(cmd, args) {
   if (T) return T.core.invoke(cmd, args);
@@ -22,8 +24,18 @@ const ST = { installed: 'ok', update: 'up', broken: 'bad', not_installed: 'no', 
 const pill = (s) => `<span class="pill ${ST[s]}">${esc(tr('st_' + s))}</span>`;
 const fam = (id) => ov.families.find((f) => f.id === id);
 const modsOf = (fid) => ov.mods.filter((m) => m.family === fid);
-const iconKey = (f) => (I[f.icon] ? f.icon : 'ipad');
-const tile = (f, size = 26) => `<div class="tile" style="background:${G[iconKey(f)]}">${I[iconKey(f)]('#fff', size)}</div>`;
+const ICON_OF = { nvg: 'nvg', lights: 'lights', drone: 'drone' }; // these used to borrow an icon of another mod
+const iconKey = (f) => { const k = ICON_OF[f.id] || f.icon; return I[k] && C[k] ? k : 'ipad'; };
+const tint = (f) => { const [a, b] = C[iconKey(f)]; return `--c1:${a};--c2:${b}`; };
+const tile = (f, cls = '', size = 40) => `<span class="tile ${cls}" style="${tint(f)}">${I[iconKey(f)]('#fff', size)}</span>`;
+const info = (f) => { const p = PAGES[f.id]; return p ? p[LANG] || p.en : null; }; // our text about the mod, see pages.js
+const famName = (f) => (info(f) ? info(f).name : f.name);
+// size: '' full, '-m' for a card in the list (first CARD_SHOTS photos only), '-s' tiny
+const shot = (fid, i, size = '') => `shots/${fid}-${PAGES[fid].shots[i]}${size}.webp`;
+// A photo over its own tiny copy: there is always a picture, even while the full one is being decoded.
+const photo = (fid, i, size) => `<div class="ph" style="background-image:url('${shot(fid, i, '-s')}')"><img src="${shot(fid, i, size)}" alt="" decoding="async"></div>`;
+const plate = (m) => `<span class="mc">${m.module === 'ALL' ? I.any() : m.module === 'MiG-29' ? I.mig() : ''}${esc(m.module === 'ALL' ? m.module_name : m.module)}</span>`;
+const NY = [11, 0].includes(new Date().getMonth()); // New Year look: December and January only
 const spinner = '<span class="spin"></span>';
 const isInst = (m) => ['installed', 'broken', 'update'].includes(m.status);
 
@@ -160,14 +172,15 @@ function renderSide() {
   const brokenN = ov.mods.filter((m) => m.status === 'broken').length;
   const updN = ov.mods.filter((m) => m.status === 'update').length;
   const nav = (name, icon, label, extra = '') =>
-    `<button class="nav ${page.name === name ? 'on' : ''}" data-go="${name}">${I[icon](page.name === name ? '#EEF2F8' : '#8C97A8')}${esc(label)}${extra}</button>`;
+    `<button class="nav n-${name} ${page.name === name ? 'on' : ''}" data-go="${name}">${I[icon](page.name === name ? '#EEF2F8' : '#8C97A8')}${esc(label)}${extra}</button>`;
   $('side').innerHTML =
     nav('home', 'home', tr('home')) +
+    nav('mods', 'grid', tr('all_mods')) +
     nav('mymods', 'box', tr('mymods'), brokenN ? `<span class="b">${brokenN}</span>` : '') +
     nav('updates', 'upd', tr('updates'), updN ? `<span class="b" style="background:var(--acc)">${updN}</span>` : '') +
     nav('cleanup', 'broom', tr('cleanup')) +
     `<div class="sh">${esc(tr('mods'))}</div>` +
-    ov.families.map((f) => `<button class="mini ${page.name === 'family' && page.id === f.id ? 'on' : ''}" data-fam="${esc(f.id)}"><div class="mi" style="background:${G[iconKey(f)]}">${I[iconKey(f)]('#fff', 15)}</div>${esc(f.name)}</button>`).join('') +
+    ov.families.map((f) => `<button class="mini ${page.name === 'family' && page.id === f.id ? 'on' : ''}" style="${tint(f)}" data-fam="${esc(f.id)}">${tile(f, 'xs', 21)}${esc(famName(f))}</button>`).join('') +
     `<div class="foot">${nav('settings', 'gear', tr('settings'))}Launcher ${esc(ov.launcher_version)}${lu && lu.available
       ? `<br><button class="btn s p" style="margin-top:8px;width:100%;justify-content:center" data-lupdate ${luBusy !== null ? 'disabled' : ''}>${luBusy !== null ? spinner + ' ' + luBusy + '%' : esc(tr('b_lu')) + ' ' + esc(lu.latest)}</button>`
       : ''}</div>`;
@@ -195,34 +208,96 @@ function patchBanner() {
   return out;
 }
 
-function familyCard(f) {
+// State of a mod type and the one button that makes sense now.
+function famAction(f, size = 's') {
   const s = famState(f.id);
   const ids = (arr) => esc(arr.map((m) => m.id).join(','));
   const isBusy = s.ms.some((m) => m.id === busy) || busy === 'all';
   const dis = busy ? 'disabled' : '';
-  let st, btn;
-  if (s.ms.every((m) => m.status === 'locked')) { st = pill('locked'); btn = `<button class="btn s" disabled>${esc(tr('st_locked'))}</button>`; }
-  else if (s.broken.length) { st = pill('broken'); btn = `<button class="btn s" data-act="install" data-ids="${ids(s.broken)}" ${dis}>${isBusy ? spinner : ''}${esc(tr('b_fix'))}</button>`; }
-  else if (s.upd.length) { st = pill('update'); btn = `<button class="btn s p" data-act="install" data-ids="${ids(s.upd)}" ${dis}>${isBusy ? spinner : ''}${esc(tr('b_update'))}</button>`; }
-  else if (s.inst.length) { st = pill('installed'); btn = `<button class="btn s" data-fam="${esc(f.id)}">${esc(tr('b_open'))}</button>`; }
-  else if (s.can.length) { st = pill('not_installed'); btn = `<button class="btn s p" data-act="install" data-ids="${ids(s.can)}" ${dis}>${isBusy ? spinner : I.dl('#1C0B00')}${esc(tr('b_install'))}</button>`; }
-  else { st = pill(s.ms[0] ? s.ms[0].status : 'no_download'); btn = `<button class="btn s" data-fam="${esc(f.id)}">${esc(tr('b_open'))}</button>`; }
-  const chips = s.ms.map((m) => `<span class="mc">${esc(m.module === 'ALL' ? m.module_name : m.module)}</span>`).join('');
-  const one = s.ms.length === 1 ? s.ms[0] : null;
+  const go = (arr, cls, label, icon) => `<button class="btn ${size} ${cls}" data-act="install" data-ids="${ids(arr)}" ${dis}>${isBusy ? spinner : icon}${esc(tr(label))}</button>`;
+  const open = `<button class="btn ${size}" data-fam="${esc(f.id)}">${esc(tr('b_open'))}</button>`;
+  if (s.ms.length && s.ms.every((m) => m.status === 'locked')) return { st: pill('locked'), btn: `<button class="btn ${size}" disabled>${esc(tr('st_locked'))}</button>` };
+  if (s.broken.length) return { st: pill('broken'), btn: go(s.broken, 'p', 'b_fix', I.upd('#1C0B00', 16)) };
+  if (s.upd.length) return { st: pill('update'), btn: go(s.upd, 'p', 'b_update', I.upd('#1C0B00', 16)) };
+  if (s.inst.length) return { st: pill('installed'), btn: open, open: true };
+  if (s.can.length) return { st: pill('not_installed'), btn: go(s.can, 'p', 'b_install', I.dl('#1C0B00')) };
+  return { st: pill(s.ms[0] ? s.ms[0].status : 'no_download'), btn: open, open: true };
+}
+
+const CARD_SHOTS = 6; // photos a card in the list turns over under the mouse
+
+function familyCard(f) {
+  const ms = modsOf(f.id), a = famAction(f), one = ms.length === 1 ? ms[0] : null, t = info(f);
   const ver = one ? (one.status === 'update' ? `${esc(one.installed_version)} → ${esc(one.version)}` : 'v' + esc(one.version)) : '';
-  return `<div class="card" data-fam="${esc(f.id)}"><div class="glow" style="background:${G[iconKey(f)]}"></div>
-    <div class="top">${tile(f)}<div><div class="nm">${esc(f.name)}</div><div class="ds">${esc(f.desc)}</div></div></div>
-    <div class="mods">${chips}</div>
-    <div class="bot"><div class="row">${st}<span class="ver">${ver}</span></div>${btn}</div></div>`;
+  const cover = t ? `${photo(f.id, 0, '-m')}<div class="dots">${PAGES[f.id].shots.slice(0, CARD_SHOTS).map((_, i) => `<i class="${i ? '' : 'on'}"></i>`).join('')}</div>` : `<span class="noimg">${I[iconKey(f)]('#fff', 96)}</span>`;
+  return `<div class="card" style="${tint(f)}" data-fam="${esc(f.id)}"><div class="cover">${cover}<div class="mods">${ms.map(plate).join('')}</div></div>
+    <div class="in"><div class="top">${tile(f)}<div><button class="nm" data-fam="${esc(f.id)}">${esc(famName(f))}</button><div class="ds">${esc(f.desc)}</div></div></div>
+    <div class="bot"><div class="row">${a.st}<span class="ver">${ver}</span></div>${a.btn}</div></div></div>`;
+}
+
+// A string of lights under the title bar.
+function garland() {
+  const step = 132, n = Math.ceil(screen.width / step), dip = 15;
+  let wire = 'M0 0';
+  const bulbs = ['', '', '', '', ''];
+  for (let i = 0; i < n; i++) {
+    const x = i * step;
+    wire += `Q${x + step / 2} ${dip * 2} ${x + step} 0`;
+    [0.17, 0.39, 0.61, 0.83].forEach((t, j) => { // points on the curve
+      const c = (i * 4 + j) % 5;
+      bulbs[c] += `<circle cx="${(x + step * t).toFixed(1)}" cy="${(4 * dip * t * (1 - t) + 6).toFixed(1)}" r="8" fill="currentColor" opacity=".22"/><circle cx="${(x + step * t).toFixed(1)}" cy="${(4 * dip * t * (1 - t) + 6).toFixed(1)}" r="3.4" fill="currentColor"/>`;
+    });
+  }
+  // one picture for the wire and one for every colour: blinking then only fades ready pictures and costs nothing
+  const pic = (cls, body) => `<svg class="${cls}" width="${n * step}" height="34" aria-hidden="true">${body}</svg>`;
+  return pic('', `<path d="${wire}" fill="none" stroke="#2C5A45" stroke-width="2"/>`) + bulbs.map((b, c) => pic('b' + c, `<g style="color:${BULB_COL[c]}">${b}</g>`)).join('');
+}
+
+const flagships = () => Object.keys(PAGES).map(fam).filter(Boolean);
+
+function heroText() {
+  const f = fam(feat), a = famAction(f, 'l');
+  return `<div class="mods">${modsOf(f.id).map(plate).join('')}${a.st}</div><h1>${esc(info(f).hero)}</h1><p>${esc(info(f).lead)}</p>
+    <div class="row">${a.open ? '' : a.btn}<button class="btn l glass" data-fam="${esc(f.id)}">${esc(tr('b_more'))}</button></div>`;
 }
 
 function pageHome() {
   const avail = ov.mods.filter((m) => m.status !== 'locked').length;
   const inst = ov.mods.filter(isInst).length;
-  return `<h1>${esc(tr('hello'))}</h1><div class="sub">${esc(tr('avail', avail))} · ${esc(tr('installed_n', inst))}</div>
-    ${launcherBanner()}${patchBanner()}
-    <div class="sec"><h2>${esc(tr('mods'))}</h2></div>
-    <div class="grid">${ov.families.map(familyCard).join('')}</div>`;
+  const fl = flagships();
+  if (!fl.some((f) => f.id === feat)) feat = fl.length ? fl[0].id : null;
+  const head = `<div class="hello"><b>${esc(tr(NY ? 'hello_ny' : 'hello'))}</b><span>${esc(tr('avail', avail))} · ${esc(tr('installed_n', inst))}</span></div>${launcherBanner()}${patchBanner()}`;
+  if (!feat) return `${head}<div class="grid">${ov.families.map(familyCard).join('')}</div>`;
+  return `${head}<div class="hero" id="hero">${heroText()}</div>
+    <div class="flags">${fl.map((f) => `<button class="fcard ${f.id === feat ? 'on' : ''}" style="${tint(f)}" data-fam="${esc(f.id)}" data-feat="${esc(f.id)}">${tile(f)}<span class="ft"><b>${esc(famName(f))}</b><small>${esc(modsOf(f.id).map((m) => (m.module === 'ALL' ? m.module_name : m.module)).join(', '))}</small></span></button>`).join('')}</div>`;
+}
+
+// The picture behind the home screen. It lives outside the page, so drawing the page again does not make it blink.
+function renderBg() {
+  const home = page.name === 'home' && feat, bg = $('bg');
+  document.querySelector('.win').classList.toggle('onhome', !!home);
+  if (!home || bg.dataset.id === feat) return;
+  bg.dataset.id = feat;
+  const src = (size) => `shots/${feat}-${PAGES[feat].bg}${size}.webp`;
+  while (bg.children.length > 1) bg.firstChild.remove();
+  bg.insertAdjacentHTML('beforeend', `<div class="lay"><div class="amb" style="background-image:url('${src('-s')}')"></div><div class="pic169"><img src="${src('')}" alt=""></div></div>`);
+}
+
+function showFeat(ev) {
+  const b = ev.target.closest && ev.target.closest('[data-feat]');
+  if (!b || b.dataset.feat === feat || page.name !== 'home') return;
+  feat = b.dataset.feat;
+  $('hero').innerHTML = heroText();
+  document.querySelectorAll('[data-feat]').forEach((x) => x.classList.toggle('on', x === b));
+  renderBg();
+}
+document.addEventListener('pointerover', showFeat);
+// a mod in the menu or on the home screen may be opened next
+document.addEventListener('pointerover', (ev) => { const b = ev.target.closest && ev.target.closest('.mini,.fcard'); if (b && PAGES[b.dataset.fam]) warm(shot(b.dataset.fam, 0)); });
+document.addEventListener('focusin', showFeat);
+
+function pageMods() {
+  return `<h1>${esc(tr('all_mods'))}</h1><div class="sub">${esc(tr('mods_sub'))}</div><div class="grid">${ov.families.map(familyCard).join('')}</div>`;
 }
 
 function modRow(m, showTitle) {
@@ -238,43 +313,249 @@ function modRow(m, showTitle) {
   const dis = busy ? 'disabled' : '';
   const btn = (act, cls, label, icon = '') => `<button class="btn s ${cls}" data-act="${act}" data-ids="${esc(m.id)}" ${dis}>${b && act === 'install' ? spinner : icon}${esc(tr(label))}</button>`;
   let actions = '';
-  if (m.status === 'installed') actions = btn('install', 'g', 'b_reinstall') + btn('uninstall', 'g danger', 'b_remove');
-  else if (m.status === 'update') actions = btn('install', 'p', 'b_update') + btn('uninstall', 'g danger', 'b_remove');
-  else if (m.status === 'broken') actions = btn('install', 'p', 'b_fix') + btn('uninstall', 'g danger', 'b_remove');
+  if (m.status === 'installed') actions = btn('install', 'g', 'b_reinstall', I.upd('#EEF2F8', 15)) + btn('uninstall', 'g danger', 'b_remove');
+  else if (m.status === 'update') actions = btn('install', 'p', 'b_update', I.upd('#1C0B00', 15)) + btn('uninstall', 'g danger', 'b_remove');
+  else if (m.status === 'broken') actions = btn('install', 'p', 'b_fix', I.upd('#1C0B00', 15)) + btn('uninstall', 'g danger', 'b_remove');
   else if (m.status === 'not_installed') actions = btn('install', 'p', 'b_install', I.dl('#1C0B00'));
-  return `<div class="mrow ${dim ? 'dim' : ''}"><div class="heli">${I.bigheli(dim ? '#5B6678' : '#AAB4C3')}</div>
+  if (showTitle === 'side') return `<div class="mside"><div class="row">${plate(m)}${pill(m.status)}</div>${actions ? `<div class="acts">${actions}</div>` : ''}<div class="sb">${esc(sub)}</div></div>`;
+  return `<div class="mrow ${dim ? 'dim' : ''}" style="${fam(m.family) ? tint(fam(m.family)) : ''}">${fam(m.family) ? tile(fam(m.family)) : ''}
     <div><div class="n">${esc(showTitle || m.module === 'ALL' ? m.title : m.module_name)}</div><div class="sb">${esc(sub)}</div></div>
     <div class="r">${pill(m.status)}${actions}</div></div>`;
 }
 
-// The full description of a mod: every line is a paragraph, lines in capitals are headings.
-function guideBox(m, showTitle) {
+// The full description that came with the mod: every line is a paragraph, lines in capitals are headings.
+function guideText(m, showTitle) {
   if (!m.guide) return '';
   const line = (x) => (/\p{Lu}{3}/u.test(x) && x === x.toUpperCase() ? `<h3>${esc(x)}</h3>` : `<p>${esc(x)}</p>`);
-  return `<div class="panel guide" tabindex="0">${showTitle ? `<h2>${esc(m.title)}</h2>` : ''}${m.guide.split('\n').filter((x) => x.trim()).map(line).join('')}</div>`;
+  return `${showTitle ? `<h2>${esc(m.title)}</h2>` : ''}${m.guide.split('\n').filter((x) => x.trim()).map(line).join('')}`;
 }
+
+function famTabs(f, ms) {
+  const t = info(f), out = [];
+  const guide = ms.map((m) => guideText(m, ms.length > 1)).join('');
+  const about = t ? `<div class="two"><div>${t.about.map((x) => `<p>${esc(x)}</p>`).join('')}</div><ul>${t.list.map(([a, b]) => `<li><b>${esc(a)}:</b> ${esc(b)}</li>`).join('')}</ul></div>` : '';
+  out.push(['tab_about', about + guide || `<p>${esc(f.desc)}</p>`]);
+  if (t && t.tips) out.push(['tab_tips', `<ul class="tips">${t.tips.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>`]);
+  if (t && t.keys) {
+    const keys = (k) => (k.startsWith('iPad:') ? `<b>${esc(k)}</b>` : k.split('+').map((x) => `<kbd>${esc(x)}</kbd>`).join('<i>+</i>'));
+    out.push(['tab_keys', `<p>${esc(t.keysNote)}</p><div class="keys">${t.keys.map(([k, d]) => `<div><span>${keys(k)}</span><span>${esc(d)}</span></div>`).join('')}</div>`]);
+  }
+  const news = ms.filter((m) => m.changelog).map((m) => `${ms.length > 1 ? `<h3>${esc(m.title)}</h3>` : ''}<p>${esc(m.changelog)}</p>`).join('');
+  if (news) out.push(['tab_new', news]);
+  return out;
+}
+
+const BACK = { home: 'home', mods: 'all_mods', mymods: 'mymods', updates: 'updates' };
 
 function pageFamily(fid) {
   const f = fam(fid);
   if (!f) return pageHome();
-  const s = famState(fid);
-  const todo = [...s.broken, ...s.can];
-  const touches = s.ms.some((m) => m.touches_dcs);
-  const m0 = s.ms[0];
+  const ms = modsOf(fid), m0 = ms[0], p = PAGES[fid];
+  const touches = ms.some((m) => m.touches_dcs);
   const kv = (k, v) => `<div class="kv">${esc(k)}<b>${v}</b></div>`;
-  return `<div class="crumb"><a data-go="home">${esc(tr('mods'))}</a> / <b>${esc(f.name)}</b></div>
-    <div class="hero">${tile(f, 48)}
-      <div style="flex:1"><h1>${esc(f.name)}</h1><div class="sub" style="font-size:15px">${esc(f.desc)}</div>
-      <div class="meta"><span>${esc(tr('info_version'))} ${esc(m0 ? m0.version : '')}</span><span>${esc(touches ? tr('changes_dcs') : tr('changes_sg'))}</span>${m0 && m0.changelog && !m0.guide ? `<span>${esc(m0.changelog)}</span>` : ''}</div></div>
-      ${todo.length ? `<button class="btn p" style="height:46px" data-act="install" data-ids="${esc(todo.map((m) => m.id).join(','))}" ${busy ? 'disabled' : ''}>${I.dl('#1C0B00')}${esc(tr('b_install'))}</button>` : ''}
-    </div>
-    <div class="cols"><div class="list">${s.ms.map((m) => modRow(m)).join('')}${s.ms.map((m) => guideBox(m, s.ms.length > 1)).join('')}</div>
-      <div><div class="panel">
-        ${kv(tr('info_author'), esc((m0 && m0.author) || 'HyperWest Mods'))}
-        ${kv(tr('info_online'), `<span style="color:${touches ? 'var(--warn)' : 'var(--ok)'}">${esc(touches ? tr('ic_bad') : tr('ic_ok'))}</span>`)}
-      </div></div>
-    </div>`;
+  const tabs = famTabs(f, ms), tab = Math.min(view.tab, tabs.length - 1);
+  const gallery = p ? `<div class="shot"><button class="full" data-big aria-label="${esc(tr('b_big'))}">${photo(fid, view.shot)}</button>
+      <button class="ar l" data-step="-1" aria-label="${esc(tr('b_prev'))}">${I.left('#fff')}</button><button class="ar r" data-step="1" aria-label="${esc(tr('b_next'))}">${I.right('#fff')}</button><span class="cnt">${view.shot + 1} / ${p.shots.length}</span></div>
+    <div class="thumbs">${p.shots.map((_, i) => `<button class="${i === view.shot ? 'on' : ''}" data-shot="${i}" aria-label="${i + 1}"><img src="${shot(fid, i, '-s')}" alt=""></button>`).join('')}</div>`
+    : `<div class="shot noimg">${I[iconKey(f)]('#fff', 150)}</div>`;
+  return `<div class="modpage" style="${tint(f)}"><div class="crumb"><a data-back>${I.left('#A3AEBF', 15)}${esc(tr(BACK[view.from]))}</a></div>
+    <div class="mhead"><div class="gal">${gallery}</div>
+      <aside><div class="ttl">${tile(f, 'big', 50)}<h1>${esc(famName(f))}</h1></div><p class="lead">${esc(info(f) ? info(f).lead : f.desc)}</p>
+        ${ms.map((m) => modRow(m, 'side')).join('')}
+        <div class="facts">${kv(tr('info_author'), esc((m0 && m0.author) || 'HyperWest Mods'))}
+          ${kv(tr('info_online'), `<span style="color:${touches ? 'var(--warn)' : 'var(--ok)'}">${esc(touches ? tr('ic_bad') : tr('ic_ok'))}</span>`)}
+          ${p && p.fc ? `<div class="kv fc"><span>Flaming Cliffs</span><small>${esc(FC[LANG] || FC.en)}</small></div>` : ''}</div></aside></div>
+    <div class="tabs" role="tablist">${tabs.map(([k], i) => `<button role="tab" aria-selected="${i === tab}" class="${i === tab ? 'on' : ''}" data-tab="${i}">${esc(tr(k))}</button>`).join('')}</div>
+    <div class="guide" tabindex="0">${tabs[tab][1]}</div></div>`;
 }
+
+function renderBig() {
+  return `<div class="lightbox" role="dialog" aria-modal="true" data-bigclose><div class="stage">${photo(page.id, view.shot)}</div>
+    <button class="ar l" data-step="-1" aria-label="${esc(tr('b_prev'))}">${I.left('#fff', 24)}</button><button class="ar r" data-step="1" aria-label="${esc(tr('b_next'))}">${I.right('#fff', 24)}</button>
+    <button class="ar x" data-bigclose aria-label="${esc(tr('hide'))}">${I.cross('#fff')}</button></div>`;
+}
+
+// ------------------------------------------------------------ motion
+const calm = matchMedia('(prefers-reduced-motion: reduce)');
+const SLIDE = { duration: 230, easing: 'cubic-bezier(.22,.8,.24,1)', fill: 'both' };
+
+// Photos that are likely to be next are decoded in advance; only the last ones are kept.
+const pool = new Map();
+function warm(src) {
+  const im = pool.get(src) || new Image();
+  if (!im.src) { im.src = src; im.decode().catch(() => {}); }
+  pool.delete(src);
+  pool.set(src, im);
+  if (pool.size > 24) pool.delete(pool.keys().next().value);
+}
+
+// The new photo pushes the old one out: dir 1 to the left, -1 to the right. A new push finishes the one before it.
+function slide(stage, fid, i, dir, size) {
+  const old = [...stage.querySelectorAll('.ph')], cur = old.pop();
+  old.forEach((x) => x.remove());
+  if (!cur) return;
+  cur.getAnimations().forEach((a) => a.cancel());
+  cur.insertAdjacentHTML('afterend', photo(fid, i, size));
+  const nu = cur.nextElementSibling;
+  if (calm.matches) return cur.remove();
+  cur.animate([{ transform: 'none' }, { transform: `translateX(${-100 * dir}%)` }], SLIDE).finished.then(() => cur.remove(), () => {});
+  nu.animate([{ transform: `translateX(${100 * dir}%)` }, { transform: 'none' }], SLIDE);
+}
+
+function setShot(n, dir) {
+  const id = page.id, all = PAGES[id].shots.length;
+  const i = view.shot = (n + all) % all;
+  document.querySelectorAll('.main:not(.ghost) .shot .full,.lightbox .stage').forEach((x) => slide(x, id, i, dir));
+  document.querySelector('.cnt').textContent = `${i + 1} / ${all}`;
+  document.querySelectorAll('.main:not(.ghost) .thumbs button').forEach((b, k) => b.classList.toggle('on', k === i));
+  showThumb(true);
+  [1, -1, 2].forEach((d) => warm(shot(id, (i + d + all) % all)));
+}
+const stepShot = (d) => setShot(view.shot + d, d);
+
+function showThumb(smooth) { // keep the open screenshot in sight
+  const on = document.querySelector('.main:not(.ghost) .thumbs .on');
+  if (!on) return;
+  const t = on.parentElement;
+  t.scrollTo({ left: on.offsetLeft - t.offsetLeft - (t.clientWidth - on.offsetWidth) / 2, behavior: smooth && !calm.matches ? 'smooth' : 'auto' });
+}
+
+// A mod page is a window that grows out of its card and shrinks back into it, like an app in iOS.
+// The page that goes away is moved into a "ghost" as it is. Only transform and opacity change, so the graphics card does all
+// the work, and the new page is alive from the first moment: a click in the middle just starts the next move.
+const EASE = 'cubic-bezier(.2,.85,.25,1)';
+let motion = null; // stops the current move
+
+function moveTo(from, box) { // transform that puts box over from
+  const k = Math.max(0.12, from.width / box.width);
+  return `translate(${from.left + from.width / 2 - box.left - box.width / 2}px,${from.top + from.height / 2 - box.top - box.height / 2}px) scale(${k})`;
+}
+
+function turnPage(open, card, change) { // card finds the element the window belongs to
+  if (motion) motion();
+  if (calm.matches) return change();
+  const main = $('main'), body = main.parentElement, box = main.getBoundingClientRect(), zero = body.getBoundingClientRect(), top = main.scrollTop;
+  let at = open ? card().getBoundingClientRect() : null;
+  const ghost = main.cloneNode(false);
+  ghost.removeAttribute('id');
+  ghost.classList.add('ghost');
+  ghost.inert = true;
+  Object.assign(ghost.style, { left: box.left - zero.left + 'px', top: box.top - zero.top + 'px', width: box.width + 'px', height: box.height + 'px' });
+  ghost.append(...main.childNodes);
+  body.append(ghost);
+  ghost.scrollTop = top;
+  change();
+  if (!open) at = card().getBoundingClientRect();
+  const win = open ? main : ghost, back = open ? ghost : main;
+  win.classList.add('window');
+  const small = { transform: moveTo(at, box), opacity: 0 }, full = { transform: 'none', opacity: 1 };
+  const moves = [
+    win.animate(open ? [small, { opacity: 1, offset: 0.35 }, full] : [full, { opacity: 1, offset: 0.5 }, small], { duration: open ? 300 : 260, easing: EASE, fill: 'both' }),
+    back.animate(open ? [full, { transform: 'scale(.97)', opacity: 0 }] : [{ transform: 'scale(.97)', opacity: 0 }, full], { duration: 200, easing: 'ease-out', fill: 'both' }),
+  ];
+  const stop = motion = () => {
+    if (motion === stop) motion = null;
+    ghost.remove();
+    win.classList.remove('window');
+    moves.forEach((m) => m.cancel());
+  };
+  moves[0].finished.then(() => { if (motion === stop) stop(); }, () => {});
+}
+
+const inSight = (el) => { const q = el && el.getBoundingClientRect(); return q && q.width && q.bottom > 60 && q.top < innerHeight ? el : null; };
+const cardOf = (id) => { // the card of a mod on this screen, or its line in the menu
+  const q = `[data-fam="${CSS.escape(id)}"]`;
+  const el = $('main').querySelector(`.card${q},.fcard${q}`);
+  if (el) el.scrollIntoView({ block: 'nearest' });
+  return inSight(el) || document.querySelector(`.mini${q}`);
+};
+
+function openMod(id, el) {
+  if (page.name === 'family' && page.id === id) return;
+  const from = page.name === 'family' ? view.from : BACK[page.name] ? page.name : 'mods';
+  turnPage(true, () => el.closest('.card,.fcard,.mini') || cardOf(id), () => {
+    page = { name: 'family', id };
+    view = { tab: 0, shot: 0, big: false, from };
+    if (!(wiz && wiz.first)) wiz = null;
+    render();
+  });
+  if (PAGES[id]) [1, -1].forEach((d) => warm(shot(id, (d + PAGES[id].shots.length) % PAGES[id].shots.length)));
+}
+
+function closeMod() {
+  const id = page.id;
+  if (view.from === 'home' && PAGES[id]) feat = id;
+  turnPage(false, () => cardOf(id), () => { page = { name: view.from }; render(); });
+}
+
+// The photo grows from its place on the page to the whole window and goes back there.
+function setBig(on) {
+  const small = document.querySelector('.main:not(.ghost) .shot');
+  view.big = on;
+  if (on) render();
+  const box = document.querySelector('.lightbox');
+  if (!box) return;
+  if (calm.matches) { if (!on) box.remove(); return; }
+  const stage = box.querySelector('.stage');
+  stage.getAnimations().forEach((a) => a.cancel());
+  const place = [{ transform: moveTo(small.getBoundingClientRect(), stage.getBoundingClientRect()) }, { transform: 'none' }];
+  const opt = { duration: 240, easing: EASE, fill: 'both' };
+  if (!on) { place.reverse(); box.style.pointerEvents = 'none'; }
+  stage.animate(place, opt);
+  const fade = box.animate(on ? [{ opacity: 0 }, { opacity: 1, offset: 0.4 }, { opacity: 1 }] : [{ opacity: 1 }, { opacity: 1, offset: 0.55 }, { opacity: 0 }], opt);
+  if (!on) fade.finished.then(() => box.remove(), () => {});
+}
+
+document.addEventListener('click', (ev) => {
+  const el = page.name === 'family' && ev.target.closest('[data-tab],[data-shot],[data-step],[data-big],[data-bigclose],[data-back]');
+  if (!el) return;
+  const d = el.dataset;
+  if (d.tab) { view.tab = Number(d.tab); render(); document.querySelector('.guide').scrollTop = 0; }
+  else if (d.shot) { const n = Number(d.shot); if (n !== view.shot) setShot(n, n > view.shot ? 1 : -1); }
+  else if (d.step) stepShot(Number(d.step));
+  else if ('back' in d) closeMod();
+  else setBig('big' in d);
+});
+document.addEventListener('keydown', (ev) => {
+  if (page.name !== 'family' || gate || ev.target.closest('input,select')) return;
+  if (ev.key === 'Escape') return view.big ? setBig(false) : closeMod();
+  if (!PAGES[page.id]) return;
+  if (ev.key === 'ArrowLeft') stepShot(-1);
+  if (ev.key === 'ArrowRight') stepShot(1);
+});
+
+// A card in the list turns its photos over while the mouse is on it.
+let flip = null; // { card, i, timer }
+function flipTo(card, i, dir) {
+  slide(card.querySelector('.cover'), card.dataset.fam, i, dir, '-m');
+  card.querySelectorAll('.dots i').forEach((x, n) => x.classList.toggle('on', n === i));
+}
+function flipStop() {
+  if (!flip) return;
+  const { card, i, timer } = flip;
+  clearInterval(timer);
+  flip = null;
+  if (i && card.isConnected) flipTo(card, 0, -1);
+}
+document.addEventListener('pointerover', (ev) => {
+  const card = ev.target.closest && ev.target.closest('.main:not(.ghost) .card');
+  if (flip && flip.card === card) return;
+  flipStop();
+  if (!card || calm.matches || !PAGES[card.dataset.fam]) return;
+  const id = card.dataset.fam, n = Math.min(CARD_SHOTS, PAGES[id].shots.length);
+  warm(shot(id, 0)); // the page may be opened next
+  warm(shot(id, 1, '-m'));
+  const f = flip = { card, i: 0 };
+  f.timer = setInterval(() => {
+    if (!card.isConnected || !card.closest('#main')) { clearInterval(f.timer); if (flip === f) flip = null; return; }
+    f.i = (f.i + 1) % n;
+    flipTo(card, f.i, 1);
+    warm(shot(id, (f.i + 1) % n, '-m'));
+  }, 1300);
+});
+document.documentElement.addEventListener('pointerleave', flipStop);
+
+document.addEventListener('wheel', (ev) => { const t = ev.target.closest('.thumbs'); if (t) t.scrollLeft += ev.deltaY; }, { passive: true });
 
 function pageMyMods() {
   const ms = ov.mods.filter(isInst);
@@ -452,14 +733,20 @@ function render() {
   const p = page.name;
   // a mod description scrolls inside its own box: keep the place when the same page is drawn again
   const at = page.name + (page.id || ''), box = document.querySelector('.guide');
-  const top = box && render.at === at ? box.scrollTop : 0;
+  const same = render.at === at, top = box && same ? box.scrollTop : 0;
+  const strip = document.querySelector('.thumbs'), left = strip && same ? strip.scrollLeft : 0;
   render.at = at;
-  $('main').innerHTML = p === 'family' ? pageFamily(page.id) : p === 'settings' ? pageSettings() : p === 'mymods' ? pageMyMods() : p === 'updates' ? pageUpdates() : p === 'cleanup' ? pageCleanup() : pageHome();
-  $('main').classList.toggle('fit', document.querySelectorAll('.guide').length === 1);
+  $('main').innerHTML = p === 'family' ? pageFamily(page.id) : p === 'settings' ? pageSettings() : p === 'mods' ? pageMods() : p === 'mymods' ? pageMyMods() : p === 'updates' ? pageUpdates() : p === 'cleanup' ? pageCleanup() : pageHome();
+  $('main').classList.toggle('fit', p === 'family' || p === 'home');
+  $('main').classList.toggle('mod', p === 'family');
+  if (!same) $('main').scrollTop = 0;
   if (top) document.querySelector('.guide').scrollTop = top;
-  document.querySelectorAll('.wiz,.clask').forEach((x) => x.remove());
+  if (p === 'family') { const t = document.querySelector('.thumbs'); if (t && same) t.scrollLeft = left; showThumb(false); }
+  renderBg();
+  document.querySelectorAll('.wiz,.clask,.lightbox').forEach((x) => x.remove());
   if (gate) document.querySelector('.win').insertAdjacentHTML('beforeend', renderGate());
   else if (wiz && wiz.first) document.querySelector('.win').insertAdjacentHTML('beforeend', renderWizard());
+  else if (p === 'family' && view.big && PAGES[page.id]) document.querySelector('.win').insertAdjacentHTML('beforeend', renderBig());
   else if (p === 'cleanup' && cl.ask) document.querySelector('.win').insertAdjacentHTML('beforeend', renderAsk());
 }
 
@@ -490,8 +777,8 @@ document.addEventListener('click', async (ev) => {
   if (el.hasAttribute('data-lupdate')) return updateLauncher();
   if (el.hasAttribute('data-wnext')) { wiz.step++; return render(); }
   if (el.hasAttribute('data-wback')) { wiz.step--; return render(); }
-  if (d.go) { page = { name: d.go }; if (!(wiz && wiz.first)) wiz = null; if (d.go === 'cleanup') { if (cl) { cl.ask = false; cl.done = null; } clLoad(); } return render(); }
-  if (d.fam) { page = { name: 'family', id: d.fam }; if (!(wiz && wiz.first)) wiz = null; return render(); }
+  if (d.go) { if (motion) motion(); page = { name: d.go }; if (!(wiz && wiz.first)) wiz = null; if (d.go === 'cleanup') { if (cl) { cl.ask = false; cl.done = null; } clLoad(); } return render(); }
+  if (d.fam) return openMod(d.fam, el);
   if (d.open) return call('open_path', { path: d.open }).catch((e) => toast(String(e), true));
   if (d.browse) {
     if (!T || !T.dialog) return;
@@ -529,7 +816,7 @@ function renderGate() {
   const g = gate;
   const steps = g.video ? `<button type="button" class="btn p gvid" data-gvideo>${esc(tr('pw_video'))}</button>
     <ol class="gsteps"><li>${esc(tr('pw_s1'))}</li><li>${esc(tr('pw_s2'))}</li><li>${esc(tr('pw_s3'))}</li></ol>` : '';
-  return `<div class="wiz"><form class="wbox gate" id="gateForm">
+  return `<div class="wiz photo"><form class="wbox gate" id="gateForm"><img class="glogo" src="logo.png" alt="">
     <h1>${esc(tr(g.changed ? 'pw_new_t' : 'pw_t'))}</h1>
     <div class="d">${esc(tr(g.video ? (g.changed ? 'pw_new_d' : 'pw_d') : 'pw_sub'))}</div>
     ${steps}
@@ -569,6 +856,9 @@ document.addEventListener('click', (ev) => {
   if (gate && gate.video && ev.target.closest('[data-gvideo]')) { ev.preventDefault(); call('open_path', { path: gate.video }).catch((e) => toast(String(e), true)); }
 });
 
+document.body.classList.toggle('ny', NY);
+if (NY) $('garland').innerHTML = garland();
+
 (async () => {
   try { ov = await call('get_overview'); }
   catch (e) { $('main').innerHTML = `<h1>Error</h1><div class="sub">${esc(e)}</div>`; return; }
@@ -586,6 +876,7 @@ document.addEventListener('click', (ev) => {
   }
   render();
   if (!wiz) checkUpdates(false);
+  setTimeout(() => flagships().forEach((f) => warm(`shots/${f.id}-${PAGES[f.id].bg}.webp`)), 400); // backgrounds of the home screen
   checkLauncher().then(() => { if (!busy) render(); });
   setInterval(() => { checkUpdates(false); checkLauncher().then(() => { if (!busy) render(); }); }, 30 * 60 * 1000);
 })();
@@ -596,10 +887,16 @@ function demo(cmd, args) {
     env: { dcs_path: 'E:\\Games\\DCS World', saved_games: 'C:\\Users\\pilot\\Saved Games\\DCS', dcs_found: true, sg_found: true, version: '2.9.22.1234', edition: 'Steam' },
     settings: { dcs_path: 'E:\\Games\\DCS World', saved_games: 'C:\\Users\\pilot\\Saved Games\\DCS', mods_base: 'D:\\Games', lang: '', setup_done: !location.hash.includes('setup') },
     mods_dir: 'D:\\Games\\HyperWest Mods', catalog_error: '', launcher_version: '0.3.7', repo_url: 'https://github.com/HyperWestProd/hyperwest-mods',
-    families: [{ id: 'map', name: 'Карта', icon: 'map', desc: 'Лёгкая карта вместо F10: монитор и VR, любой модуль' }],
-    mods: [{ id: 'litemap', family: 'map', module: 'ALL', module_name: 'Любой модуль', title: 'LiteMap (PvE)', version: '0.45', touches_dcs: false,
-      status: location.hash.includes('upd') ? 'update' : 'installed', installed_version: location.hash.includes('upd') ? '0.27' : '0.45', installed_dcs_version: '2.9.22.1234',
-      package_dir: 'D:\\Games\\HyperWest Mods\\packages\\litemap\\0.45', source_url: '', changelog: 'LiteMap 0.45, сборка PvE.', download_size: 4100000 }],
+    families: [['ipad', 'iPad', 'ipad', 'Планшет в кабине: оружие, карта, чек-листы'], ['map', 'Карта', 'map', 'Лёгкая карта вместо F10: монитор и VR, любой модуль'], ['nvg', 'ПНВ', 'hud', 'Очки ночного видения'],
+      ['lights', 'Гирлянда', 'fps', 'Новогодняя гирлянда на самолёт'], ['drone', 'Дроны', 'pylon', 'Shahed-238 под управлением ИИ для своих миссий']].map(([id, name, icon, desc]) => ({ id, name, icon, desc })),
+    mods: [['mig29-tablet', 'ipad', 'MiG-29', 'iPad для МиГ-29А', '5.11', 'installed', 'v5.11: логотип и экран блокировки при включении, шторка с часами, погодой и календарём, скруглённые углы экрана.'],
+      ['litemap', 'map', 'ALL', 'LiteMap (PvE)', '0.45', location.hash.includes('upd') ? 'update' : 'installed', 'LiteMap 0.45, сборка PvE.'],
+      ['mig29-nvg', 'nvg', 'MiG-29', 'ПНВ для МиГ-29А', '0.12', 'update', 'v0.12: очки и свет линз передаются друзьям по-новому и уживаются с гирляндой 0.4.'],
+      ['mig29-lights', 'lights', 'MiG-29', 'Новогодняя гирлянда для МиГ-29А', '0.4', 'not_installed', 'v0.4: гирлянда работает вместе с очками ПНВ 0.12, старые огни заменяются сами.'],
+      ['shahed-238-ai', 'drone', 'ALL', 'Shahed-238 (дрон ИИ)', '0.9.8', 'not_installed', 'v0.9.8: дрон для своих миссий.']].map(([id, family, module, title, version, status, changelog]) => ({
+      id, family, module, title, version, status, changelog, module_name: module === 'ALL' ? 'Любой модуль' : 'МиГ-29А', touches_dcs: module !== 'ALL', author: family === 'drone' ? 'HyperWest Mods, 3D: TPG' : '',
+      guide: family === 'drone' ? 'Дрон Shahed-238 (Geran-3) как настоящий самолёт под управлением ИИ, а не ракета. Работает в любой миссии и на любой карте, скрипты не нужны.\nАВТОРЫ\n• 3D-модель и текстуры дрона сделаны не нами. Их автор TPG (TheProperGrip). Спасибо ему за модель!\n• Всё остальное в этом моде сделал HyperWest Mods.' : '',
+      installed_version: status === 'update' ? '0.11' : version, installed_dcs_version: '2.9.22.1234', package_dir: '', source_url: '', download_size: 4100000 })),
     patch: { changed: false, from: '', to: '2.9.22.1234', broken: 0 },
   };
   if (cmd === 'key_ok') return Promise.resolve(!location.hash.includes('key'));
@@ -616,6 +913,10 @@ function demo(cmd, args) {
     return demo('cleanup_info').then((i) => { const sum = (f) => i.items.filter((x) => args.ids.includes(x.id) && f(x)).reduce((a, x) => a + x.size, 0);
       const r = { freed: sum((x) => x.id !== 'tracks'), binned: args.ids.includes('tracks') ? 9e8 : 0, skipped: 0, no_bin: false }; args.ids.forEach((x) => demo.cleaned.add(x)); return r; });
   }
-  if (cmd === 'run_action') return new Promise((r) => setTimeout(() => r(d), 800));
+  if (cmd === 'run_action') return new Promise((r) => setTimeout(() => {
+    const m = d.mods.find((x) => x.id === args.modId);
+    m.status = args.action === 'uninstall' ? 'not_installed' : 'installed'; m.installed_version = m.version;
+    r(d);
+  }, 1500));
   return Promise.resolve(d);
 }
