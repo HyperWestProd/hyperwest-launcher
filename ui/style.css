@@ -117,7 +117,10 @@ a.lnk:hover{text-decoration:underline}
 .clask{position:absolute;inset:0;display:grid;place-items:center;background:rgba(4,6,9,.78);z-index:6}
 .clask .wbox{width:480px}
 .clask h2{font-size:20px;margin-bottom:12px}
-.snow{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:50}
+.snow{position:fixed;inset:0;overflow:hidden;pointer-events:none;z-index:50;contain:strict}
+.snow i{position:absolute;top:-8px;border-radius:50%;background:#fff;will-change:transform;animation:fall 30s linear infinite}
+@keyframes fall{25%{transform:translate(var(--x),26vh)}50%{transform:translate(0,52vh)}75%{transform:translate(var(--x),78vh)}to{transform:translate(0,104vh)}}
+.away .snow *,.away #garland *{animation-play-state:paused!important}
 
 
 button:focus-visible,.guide:focus-visible{outline:2px solid #fff;outline-offset:2px}
@@ -141,9 +144,9 @@ button:focus-visible,.guide:focus-visible{outline:2px solid #fff;outline-offset:
 /* the whole photo stands in the middle of the page area, its blurred copy fills the rest of the window */
 .lay{position:absolute;inset:0;animation:layin .4s ease-out}
 @keyframes layin{from{opacity:0}}
-.amb{position:absolute;inset:-70px;background-size:cover;background-position:center;filter:blur(34px) brightness(.55) saturate(1.2)}
+.amb{position:absolute;inset:-70px;background-size:cover;background-position:center} /* <mod>-blur.webp is already soft and dark */
 .pic169{position:absolute;left:232px;right:0;top:48px;bottom:0}
-.pic169 img{display:block;width:100%;aspect-ratio:16/9;max-height:100%;object-fit:cover;-webkit-mask:linear-gradient(#000 66%,transparent);mask:linear-gradient(#000 66%,transparent)}
+.pic169 img{display:block;width:100%;aspect-ratio:16/9;max-height:100%;object-fit:cover;animation:layin .3s ease-out} /* <mod>-bg.webp fades out at the bottom by itself */
 #bg::after{content:"";position:absolute;inset:48px 0 0 232px;background:linear-gradient(90deg,rgba(9,12,17,.55),transparent 46%),linear-gradient(0deg,rgba(9,12,17,.8),rgba(9,12,17,.34) 46%,transparent 74%)}
 .win>.tb,.win>.body{position:relative}
 .onhome #bg{opacity:1}
