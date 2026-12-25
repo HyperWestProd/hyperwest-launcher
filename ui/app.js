@@ -10,7 +10,9 @@ let lu = null;            // launcher update info
 let luBusy = null;        // null or download percent
 let gate = null;          // access code screen: { changed, video, val, bad, wait }
 let cl = null;            // DCS cleanup page: { info, on, days, ask, run, done }
-let wiz = null;           // first-run setup: { step, s: settings, chk: path check }
+let feat = null;          // home screen: the mod shown on the background
+let view = { tab: 0, shot: 0, big: false }; // mod page: open tab, screenshot, full window
+let wiz = null;            // first-run setup: { step, s: settings, chk: path check }
 
 async function call(cmd, args) {
   if (T) return T.core.invoke(cmd, args);
@@ -22,8 +24,15 @@ const ST = { installed: 'ok', update: 'up', broken: 'bad', not_installed: 'no', 
 const pill = (s) => `<span class="pill ${ST[s]}">${esc(tr('st_' + s))}</span>`;
 const fam = (id) => ov.families.find((f) => f.id === id);
 const modsOf = (fid) => ov.mods.filter((m) => m.family === fid);
-const iconKey = (f) => (I[f.icon] ? f.icon : 'ipad');
-const tile = (f, size = 26) => `<div class="tile" style="background:${G[iconKey(f)]}">${I[iconKey(f)]('#fff', size)}</div>`;
+const ICON_OF = { nvg: 'nvg', lights: 'lights', drone: 'drone' }; // these used to borrow an icon of another mod
+const iconKey = (f) => { const k = ICON_OF[f.id] || f.icon; return I[k] && C[k] ? k : 'ipad'; };
+const tint = (f) => { const [a, b] = C[iconKey(f)]; return `--c1:${a};--c2:${b}`; };
+const tile = (f, cls = '', size = 40) => `<span class="tile ${cls}" style="${tint(f)}">${I[iconKey(f)]('#fff', size)}</span>`;
+const info = (f) => { const p = PAGES[f.id]; return p ? p[LANG] || p.en : null; }; // our text about the mod, see pages.js
+const famName = (f) => (info(f) ? info(f).name : f.name);
+const shot = (fid, i, small) => `shots/${fid}-${PAGES[fid].shots[i]}${small ? '-s' : ''}.webp`;
+const plate = (m) => `<span class="mc">${m.module === 'ALL' ? I.any() : m.module === 'MiG-29' ? I.mig() : ''}${esc(m.module === 'ALL' ? m.module_name : m.module)}</span>`;
+const NY = [11, 0].includes(new Date().getMonth()); // New Year look: December and January only
 const spinner = '<span class="spin"></span>';
 const isInst = (m) => ['installed', 'broken', 'update'].includes(m.status);
 
@@ -160,14 +169,15 @@ function renderSide() {
   const brokenN = ov.mods.filter((m) => m.status === 'broken').length;
   const updN = ov.mods.filter((m) => m.status === 'update').length;
   const nav = (name, icon, label, extra = '') =>
-    `<button class="nav ${page.name === name ? 'on' : ''}" data-go="${name}">${I[icon](page.name === name ? '#EEF2F8' : '#8C97A8')}${esc(label)}${extra}</button>`;
+    `<button class="nav n-${name} ${page.name === name ? 'on' : ''}" data-go="${name}">${I[icon](page.name === name ? '#EEF2F8' : '#8C97A8')}${esc(label)}${extra}</button>`;
   $('side').innerHTML =
     nav('home', 'home', tr('home')) +
+    nav('mods', 'grid', tr('all_mods')) +
     nav('mymods', 'box', tr('mymods'), brokenN ? `<span class="b">${brokenN}</span>` : '') +
     nav('updates', 'upd', tr('updates'), updN ? `<span class="b" style="background:var(--acc)">${updN}</span>` : '') +
     nav('cleanup', 'broom', tr('cleanup')) +
     `<div class="sh">${esc(tr('mods'))}</div>` +
-    ov.families.map((f) => `<button class="mini ${page.name === 'family' && page.id === f.id ? 'on' : ''}" data-fam="${esc(f.id)}"><div class="mi" style="background:${G[iconKey(f)]}">${I[iconKey(f)]('#fff', 15)}</div>${esc(f.name)}</button>`).join('') +
+    ov.families.map((f) => `<button class="mini ${page.name === 'family' && page.id === f.id ? 'on' : ''}" style="${tint(f)}" data-fam="${esc(f.id)}">${tile(f, 'xs', 21)}${esc(famName(f))}</button>`).join('') +
     `<div class="foot">${nav('settings', 'gear', tr('settings'))}Launcher ${esc(ov.launcher_version)}${lu && lu.available
       ? `<br><button class="btn s p" style="margin-top:8px;width:100%;justify-content:center" data-lupdate ${luBusy !== null ? 'disabled' : ''}>${luBusy !== null ? spinner + ' ' + luBusy + '%' : esc(tr('b_lu')) + ' ' + esc(lu.latest)}</button>`
       : ''}</div>`;
@@ -195,34 +205,91 @@ function patchBanner() {
   return out;
 }
 
-function familyCard(f) {
+// State of a mod type and the one button that makes sense now.
+function famAction(f, size = 's') {
   const s = famState(f.id);
   const ids = (arr) => esc(arr.map((m) => m.id).join(','));
   const isBusy = s.ms.some((m) => m.id === busy) || busy === 'all';
   const dis = busy ? 'disabled' : '';
-  let st, btn;
-  if (s.ms.every((m) => m.status === 'locked')) { st = pill('locked'); btn = `<button class="btn s" disabled>${esc(tr('st_locked'))}</button>`; }
-  else if (s.broken.length) { st = pill('broken'); btn = `<button class="btn s" data-act="install" data-ids="${ids(s.broken)}" ${dis}>${isBusy ? spinner : ''}${esc(tr('b_fix'))}</button>`; }
-  else if (s.upd.length) { st = pill('update'); btn = `<button class="btn s p" data-act="install" data-ids="${ids(s.upd)}" ${dis}>${isBusy ? spinner : ''}${esc(tr('b_update'))}</button>`; }
-  else if (s.inst.length) { st = pill('installed'); btn = `<button class="btn s" data-fam="${esc(f.id)}">${esc(tr('b_open'))}</button>`; }
-  else if (s.can.length) { st = pill('not_installed'); btn = `<button class="btn s p" data-act="install" data-ids="${ids(s.can)}" ${dis}>${isBusy ? spinner : I.dl('#1C0B00')}${esc(tr('b_install'))}</button>`; }
-  else { st = pill(s.ms[0] ? s.ms[0].status : 'no_download'); btn = `<button class="btn s" data-fam="${esc(f.id)}">${esc(tr('b_open'))}</button>`; }
-  const chips = s.ms.map((m) => `<span class="mc">${esc(m.module === 'ALL' ? m.module_name : m.module)}</span>`).join('');
-  const one = s.ms.length === 1 ? s.ms[0] : null;
+  const go = (arr, cls, label, icon) => `<button class="btn ${size} ${cls}" data-act="install" data-ids="${ids(arr)}" ${dis}>${isBusy ? spinner : icon}${esc(tr(label))}</button>`;
+  const open = `<button class="btn ${size}" data-fam="${esc(f.id)}">${esc(tr('b_open'))}</button>`;
+  if (s.ms.length && s.ms.every((m) => m.status === 'locked')) return { st: pill('locked'), btn: `<button class="btn ${size}" disabled>${esc(tr('st_locked'))}</button>` };
+  if (s.broken.length) return { st: pill('broken'), btn: go(s.broken, 'p', 'b_fix', I.upd('#1C0B00', 16)) };
+  if (s.upd.length) return { st: pill('update'), btn: go(s.upd, 'p', 'b_update', I.upd('#1C0B00', 16)) };
+  if (s.inst.length) return { st: pill('installed'), btn: open, open: true };
+  if (s.can.length) return { st: pill('not_installed'), btn: go(s.can, 'p', 'b_install', I.dl('#1C0B00')) };
+  return { st: pill(s.ms[0] ? s.ms[0].status : 'no_download'), btn: open, open: true };
+}
+
+function familyCard(f) {
+  const ms = modsOf(f.id), a = famAction(f), one = ms.length === 1 ? ms[0] : null, t = info(f);
   const ver = one ? (one.status === 'update' ? `${esc(one.installed_version)} → ${esc(one.version)}` : 'v' + esc(one.version)) : '';
-  return `<div class="card" data-fam="${esc(f.id)}"><div class="glow" style="background:${G[iconKey(f)]}"></div>
-    <div class="top">${tile(f)}<div><div class="nm">${esc(f.name)}</div><div class="ds">${esc(f.desc)}</div></div></div>
-    <div class="mods">${chips}</div>
-    <div class="bot"><div class="row">${st}<span class="ver">${ver}</span></div>${btn}</div></div>`;
+  const cover = t ? `<img src="${shot(f.id, 0)}" alt="" decoding="async">` : `<span class="noimg">${I[iconKey(f)]('#fff', 96)}</span>`;
+  return `<div class="card" style="${tint(f)}" data-fam="${esc(f.id)}"><div class="cover">${cover}<div class="mods">${ms.map(plate).join('')}</div></div>
+    <div class="in"><div class="top">${tile(f)}<div><button class="nm" data-fam="${esc(f.id)}">${esc(famName(f))}</button><div class="ds">${esc(f.desc)}</div></div></div>
+    <div class="bot"><div class="row">${a.st}<span class="ver">${ver}</span></div>${a.btn}</div></div></div>`;
+}
+
+// A string of lights under the title bar.
+function garland() {
+  const step = 132, n = Math.ceil(screen.width / step), dip = 15;
+  let wire = 'M0 0', bulbs = '';
+  for (let i = 0; i < n; i++) {
+    const x = i * step;
+    wire += `Q${x + step / 2} ${dip * 2} ${x + step} 0`;
+    [0.17, 0.39, 0.61, 0.83].forEach((t, j) => { // points on the curve
+      const c = (i * 4 + j) % 5;
+      bulbs += `<g class="b${c}" style="color:${BULB_COL[c]}"><circle cx="${(x + step * t).toFixed(1)}" cy="${(4 * dip * t * (1 - t) + 6).toFixed(1)}" r="8" fill="currentColor" opacity=".22"/><circle cx="${(x + step * t).toFixed(1)}" cy="${(4 * dip * t * (1 - t) + 6).toFixed(1)}" r="3.4" fill="currentColor"/></g>`;
+    });
+  }
+  return `<svg width="${n * step}" height="34" aria-hidden="true"><path d="${wire}" fill="none" stroke="#2C5A45" stroke-width="2"/>${bulbs}</svg>`;
+}
+
+const flagships = () => Object.keys(PAGES).map(fam).filter(Boolean);
+
+function heroText() {
+  const f = fam(feat), a = famAction(f, 'l');
+  return `<div class="mods">${modsOf(f.id).map(plate).join('')}${a.st}</div><h1>${esc(info(f).hero)}</h1><p>${esc(info(f).lead)}</p>
+    <div class="row">${a.open ? '' : a.btn}<button class="btn l glass" data-fam="${esc(f.id)}">${esc(tr('b_more'))}</button></div>`;
 }
 
 function pageHome() {
   const avail = ov.mods.filter((m) => m.status !== 'locked').length;
   const inst = ov.mods.filter(isInst).length;
-  return `<h1>${esc(tr('hello'))}</h1><div class="sub">${esc(tr('avail', avail))} · ${esc(tr('installed_n', inst))}</div>
-    ${launcherBanner()}${patchBanner()}
-    <div class="sec"><h2>${esc(tr('mods'))}</h2></div>
-    <div class="grid">${ov.families.map(familyCard).join('')}</div>`;
+  const fl = flagships();
+  if (!fl.some((f) => f.id === feat)) feat = fl.length ? fl[0].id : null;
+  const head = `<div class="hello"><b>${esc(tr(NY ? 'hello_ny' : 'hello'))}</b><span>${esc(tr('avail', avail))} · ${esc(tr('installed_n', inst))}</span></div>${launcherBanner()}${patchBanner()}`;
+  if (!feat) return `${head}<div class="grid">${ov.families.map(familyCard).join('')}</div>`;
+  return `${head}<div class="hero" id="hero">${heroText()}</div>
+    <div class="flags">${fl.map((f) => `<button class="fcard ${f.id === feat ? 'on' : ''}" style="${tint(f)}" data-fam="${esc(f.id)}" data-feat="${esc(f.id)}">${tile(f)}<span class="ft"><b>${esc(famName(f))}</b><small>${esc(modsOf(f.id).map((m) => (m.module === 'ALL' ? m.module_name : m.module)).join(', '))}</small></span></button>`).join('')}</div>`;
+}
+
+// The picture behind the home screen. It lives outside the page, so drawing the page again does not make it blink.
+function renderBg() {
+  const home = page.name === 'home' && feat;
+  document.querySelector('.win').classList.toggle('onhome', !!home);
+  if (!home || $('bg').dataset.id === feat) return;
+  $('bg').dataset.id = feat;
+  const n = document.createElement('img');
+  n.alt = ''; n.src = PAGES[feat].bg ? `shots/${feat}-${PAGES[feat].bg}.webp` : shot(feat, 0);
+  n.onload = () => { if ($('bg').dataset.id !== n.dataset.id) return n.remove(); n.classList.add('show'); setTimeout(() => { while ($('bg').firstChild !== n && n.isConnected) $('bg').firstChild.remove(); }, 700); };
+  n.dataset.id = feat;
+  $('bg').append(n);
+}
+
+function showFeat(ev) {
+  const b = ev.target.closest && ev.target.closest('[data-feat]');
+  if (!b || b.dataset.feat === feat || page.name !== 'home') return;
+  feat = b.dataset.feat;
+  $('hero').innerHTML = heroText();
+  document.querySelectorAll('[data-feat]').forEach((x) => x.classList.toggle('on', x === b));
+  renderBg();
+}
+document.addEventListener('pointerover', showFeat);
+document.addEventListener('focusin', showFeat);
+
+function pageMods() {
+  return `<h1>${esc(tr('all_mods'))}</h1><div class="sub">${esc(tr('mods_sub'))}</div><div class="grid">${ov.families.map(familyCard).join('')}</div>`;
 }
 
 function modRow(m, showTitle) {
@@ -238,43 +305,88 @@ function modRow(m, showTitle) {
   const dis = busy ? 'disabled' : '';
   const btn = (act, cls, label, icon = '') => `<button class="btn s ${cls}" data-act="${act}" data-ids="${esc(m.id)}" ${dis}>${b && act === 'install' ? spinner : icon}${esc(tr(label))}</button>`;
   let actions = '';
-  if (m.status === 'installed') actions = btn('install', 'g', 'b_reinstall') + btn('uninstall', 'g danger', 'b_remove');
-  else if (m.status === 'update') actions = btn('install', 'p', 'b_update') + btn('uninstall', 'g danger', 'b_remove');
-  else if (m.status === 'broken') actions = btn('install', 'p', 'b_fix') + btn('uninstall', 'g danger', 'b_remove');
+  if (m.status === 'installed') actions = btn('install', 'g', 'b_reinstall', I.upd('#EEF2F8', 15)) + btn('uninstall', 'g danger', 'b_remove');
+  else if (m.status === 'update') actions = btn('install', 'p', 'b_update', I.upd('#1C0B00', 15)) + btn('uninstall', 'g danger', 'b_remove');
+  else if (m.status === 'broken') actions = btn('install', 'p', 'b_fix', I.upd('#1C0B00', 15)) + btn('uninstall', 'g danger', 'b_remove');
   else if (m.status === 'not_installed') actions = btn('install', 'p', 'b_install', I.dl('#1C0B00'));
-  return `<div class="mrow ${dim ? 'dim' : ''}"><div class="heli">${I.bigheli(dim ? '#5B6678' : '#AAB4C3')}</div>
+  if (showTitle === 'side') return `<div class="mside"><div class="row">${plate(m)}${pill(m.status)}</div>${actions ? `<div class="acts">${actions}</div>` : ''}<div class="sb">${esc(sub)}</div></div>`;
+  return `<div class="mrow ${dim ? 'dim' : ''}" style="${fam(m.family) ? tint(fam(m.family)) : ''}">${fam(m.family) ? tile(fam(m.family)) : ''}
     <div><div class="n">${esc(showTitle || m.module === 'ALL' ? m.title : m.module_name)}</div><div class="sb">${esc(sub)}</div></div>
     <div class="r">${pill(m.status)}${actions}</div></div>`;
 }
 
-// The full description of a mod: every line is a paragraph, lines in capitals are headings.
-function guideBox(m, showTitle) {
+// The full description that came with the mod: every line is a paragraph, lines in capitals are headings.
+function guideText(m, showTitle) {
   if (!m.guide) return '';
   const line = (x) => (/\p{Lu}{3}/u.test(x) && x === x.toUpperCase() ? `<h3>${esc(x)}</h3>` : `<p>${esc(x)}</p>`);
-  return `<div class="panel guide" tabindex="0">${showTitle ? `<h2>${esc(m.title)}</h2>` : ''}${m.guide.split('\n').filter((x) => x.trim()).map(line).join('')}</div>`;
+  return `${showTitle ? `<h2>${esc(m.title)}</h2>` : ''}${m.guide.split('\n').filter((x) => x.trim()).map(line).join('')}`;
+}
+
+function famTabs(f, ms) {
+  const t = info(f), out = [];
+  const guide = ms.map((m) => guideText(m, ms.length > 1)).join('');
+  const about = t ? `<div class="two"><div>${t.about.map((x) => `<p>${esc(x)}</p>`).join('')}</div><ul>${t.list.map(([a, b]) => `<li><b>${esc(a)}:</b> ${esc(b)}</li>`).join('')}</ul></div>` : '';
+  out.push(['tab_about', about + guide || `<p>${esc(f.desc)}</p>`]);
+  if (t) {
+    out.push(['tab_tips', `<ul class="tips">${t.tips.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>`]);
+    const keys = (k) => (k.startsWith('iPad:') ? `<b>${esc(k)}</b>` : k.split('+').map((x) => `<kbd>${esc(x)}</kbd>`).join('<i>+</i>'));
+    out.push(['tab_keys', `<p>${esc(t.keysNote)}</p><div class="keys">${t.keys.map(([k, d]) => `<div><span>${keys(k)}</span><span>${esc(d)}</span></div>`).join('')}</div>`]);
+  }
+  const news = ms.filter((m) => m.changelog).map((m) => `${ms.length > 1 ? `<h3>${esc(m.title)}</h3>` : ''}<p>${esc(m.changelog)}</p>`).join('');
+  if (news) out.push(['tab_new', news]);
+  return out;
 }
 
 function pageFamily(fid) {
   const f = fam(fid);
   if (!f) return pageHome();
-  const s = famState(fid);
-  const todo = [...s.broken, ...s.can];
-  const touches = s.ms.some((m) => m.touches_dcs);
-  const m0 = s.ms[0];
+  const ms = modsOf(fid), m0 = ms[0], p = PAGES[fid];
+  const touches = ms.some((m) => m.touches_dcs);
   const kv = (k, v) => `<div class="kv">${esc(k)}<b>${v}</b></div>`;
-  return `<div class="crumb"><a data-go="home">${esc(tr('mods'))}</a> / <b>${esc(f.name)}</b></div>
-    <div class="hero">${tile(f, 48)}
-      <div style="flex:1"><h1>${esc(f.name)}</h1><div class="sub" style="font-size:15px">${esc(f.desc)}</div>
-      <div class="meta"><span>${esc(tr('info_version'))} ${esc(m0 ? m0.version : '')}</span><span>${esc(touches ? tr('changes_dcs') : tr('changes_sg'))}</span>${m0 && m0.changelog && !m0.guide ? `<span>${esc(m0.changelog)}</span>` : ''}</div></div>
-      ${todo.length ? `<button class="btn p" style="height:46px" data-act="install" data-ids="${esc(todo.map((m) => m.id).join(','))}" ${busy ? 'disabled' : ''}>${I.dl('#1C0B00')}${esc(tr('b_install'))}</button>` : ''}
-    </div>
-    <div class="cols"><div class="list">${s.ms.map((m) => modRow(m)).join('')}${s.ms.map((m) => guideBox(m, s.ms.length > 1)).join('')}</div>
-      <div><div class="panel">
-        ${kv(tr('info_author'), esc((m0 && m0.author) || 'HyperWest Mods'))}
-        ${kv(tr('info_online'), `<span style="color:${touches ? 'var(--warn)' : 'var(--ok)'}">${esc(touches ? tr('ic_bad') : tr('ic_ok'))}</span>`)}
-      </div></div>
-    </div>`;
+  const tabs = famTabs(f, ms), tab = Math.min(view.tab, tabs.length - 1);
+  const gallery = p ? `<div class="shot"><button class="full" data-big aria-label="${esc(tr('b_big'))}"><img src="${shot(fid, view.shot)}" alt=""></button>
+      <button class="ar l" data-step="-1" aria-label="${esc(tr('b_prev'))}">${I.left('#fff')}</button><button class="ar r" data-step="1" aria-label="${esc(tr('b_next'))}">${I.right('#fff')}</button><span class="cnt">${view.shot + 1} / ${p.shots.length}</span></div>
+    <div class="thumbs">${p.shots.map((_, i) => `<button class="${i === view.shot ? 'on' : ''}" data-shot="${i}" aria-label="${i + 1}"><img src="${shot(fid, i, true)}" alt=""></button>`).join('')}</div>`
+    : `<div class="shot noimg">${I[iconKey(f)]('#fff', 150)}</div>`;
+  return `<div class="modpage" style="${tint(f)}"><div class="crumb"><a data-go="mods">${I.left('#A3AEBF', 15)}${esc(tr('all_mods'))}</a></div>
+    <div class="mhead"><div class="gal">${gallery}</div>
+      <aside><div class="ttl">${tile(f, 'big', 50)}<h1>${esc(famName(f))}</h1></div><p class="lead">${esc(info(f) ? info(f).lead : f.desc)}</p>
+        ${ms.map((m) => modRow(m, 'side')).join('')}
+        <div class="facts">${kv(tr('info_author'), esc((m0 && m0.author) || 'HyperWest Mods'))}
+          ${kv(tr('info_online'), `<span style="color:${touches ? 'var(--warn)' : 'var(--ok)'}">${esc(touches ? tr('ic_bad') : tr('ic_ok'))}</span>`)}
+          ${p && p.fc ? `<div class="kv fc"><span>Flaming Cliffs</span><small>${esc(FC[LANG] || FC.en)}</small></div>` : ''}</div></aside></div>
+    <div class="tabs" role="tablist">${tabs.map(([k], i) => `<button role="tab" aria-selected="${i === tab}" class="${i === tab ? 'on' : ''}" data-tab="${i}">${esc(tr(k))}</button>`).join('')}</div>
+    <div class="guide" tabindex="0">${tabs[tab][1]}</div></div>`;
 }
+
+function renderBig() {
+  return `<div class="lightbox" role="dialog" aria-modal="true" data-bigclose><img src="${shot(page.id, view.shot)}" alt="">
+    <button class="ar l" data-step="-1" aria-label="${esc(tr('b_prev'))}">${I.left('#fff', 24)}</button><button class="ar r" data-step="1" aria-label="${esc(tr('b_next'))}">${I.right('#fff', 24)}</button>
+    <button class="ar x" data-bigclose aria-label="${esc(tr('hide'))}">${I.cross('#fff')}</button></div>`;
+}
+
+function stepShot(d) {
+  const n = PAGES[page.id].shots.length;
+  view.shot = (view.shot + d + n) % n;
+  render();
+}
+
+document.addEventListener('click', (ev) => {
+  const el = page.name === 'family' && ev.target.closest('[data-tab],[data-shot],[data-step],[data-big],[data-bigclose]');
+  if (!el) return;
+  const d = el.dataset;
+  if (d.tab) { view.tab = Number(d.tab); render(); document.querySelector('.guide').scrollTop = 0; }
+  else if (d.shot) { view.shot = Number(d.shot); render(); }
+  else if (d.step) stepShot(Number(d.step));
+  else { view.big = 'big' in d; render(); }
+});
+document.addEventListener('keydown', (ev) => {
+  if (page.name !== 'family' || !PAGES[page.id] || ev.target.closest('input,select')) return;
+  if (ev.key === 'Escape' && view.big) { view.big = false; render(); }
+  if (ev.key === 'ArrowLeft') stepShot(-1);
+  if (ev.key === 'ArrowRight') stepShot(1);
+});
+document.addEventListener('wheel', (ev) => { const t = ev.target.closest('.thumbs'); if (t) t.scrollLeft += ev.deltaY; }, { passive: true });
 
 function pageMyMods() {
   const ms = ov.mods.filter(isInst);
@@ -452,14 +564,23 @@ function render() {
   const p = page.name;
   // a mod description scrolls inside its own box: keep the place when the same page is drawn again
   const at = page.name + (page.id || ''), box = document.querySelector('.guide');
-  const top = box && render.at === at ? box.scrollTop : 0;
+  const same = render.at === at, top = box && same ? box.scrollTop : 0;
+  const strip = document.querySelector('.thumbs'), left = strip && same ? strip.scrollLeft : 0;
   render.at = at;
-  $('main').innerHTML = p === 'family' ? pageFamily(page.id) : p === 'settings' ? pageSettings() : p === 'mymods' ? pageMyMods() : p === 'updates' ? pageUpdates() : p === 'cleanup' ? pageCleanup() : pageHome();
-  $('main').classList.toggle('fit', document.querySelectorAll('.guide').length === 1);
+  $('main').innerHTML = p === 'family' ? pageFamily(page.id) : p === 'settings' ? pageSettings() : p === 'mods' ? pageMods() : p === 'mymods' ? pageMyMods() : p === 'updates' ? pageUpdates() : p === 'cleanup' ? pageCleanup() : pageHome();
+  $('main').classList.toggle('fit', p === 'family' || p === 'home');
+  if (!same) $('main').scrollTop = 0;
   if (top) document.querySelector('.guide').scrollTop = top;
-  document.querySelectorAll('.wiz,.clask').forEach((x) => x.remove());
+  const on = document.querySelector('.thumbs .on');
+  if (on) { // keep the open screenshot in sight
+    const t = on.parentElement, x = on.offsetLeft - t.offsetLeft;
+    t.scrollLeft = x < left ? x : Math.max(left, x + on.offsetWidth - t.clientWidth);
+  }
+  renderBg();
+  document.querySelectorAll('.wiz,.clask,.lightbox').forEach((x) => x.remove());
   if (gate) document.querySelector('.win').insertAdjacentHTML('beforeend', renderGate());
   else if (wiz && wiz.first) document.querySelector('.win').insertAdjacentHTML('beforeend', renderWizard());
+  else if (p === 'family' && view.big && PAGES[page.id]) document.querySelector('.win').insertAdjacentHTML('beforeend', renderBig());
   else if (p === 'cleanup' && cl.ask) document.querySelector('.win').insertAdjacentHTML('beforeend', renderAsk());
 }
 
@@ -491,7 +612,7 @@ document.addEventListener('click', async (ev) => {
   if (el.hasAttribute('data-wnext')) { wiz.step++; return render(); }
   if (el.hasAttribute('data-wback')) { wiz.step--; return render(); }
   if (d.go) { page = { name: d.go }; if (!(wiz && wiz.first)) wiz = null; if (d.go === 'cleanup') { if (cl) { cl.ask = false; cl.done = null; } clLoad(); } return render(); }
-  if (d.fam) { page = { name: 'family', id: d.fam }; if (!(wiz && wiz.first)) wiz = null; return render(); }
+  if (d.fam) { page = { name: 'family', id: d.fam }; view = { tab: 0, shot: 0, big: false }; if (!(wiz && wiz.first)) wiz = null; return render(); }
   if (d.open) return call('open_path', { path: d.open }).catch((e) => toast(String(e), true));
   if (d.browse) {
     if (!T || !T.dialog) return;
@@ -569,6 +690,9 @@ document.addEventListener('click', (ev) => {
   if (gate && gate.video && ev.target.closest('[data-gvideo]')) { ev.preventDefault(); call('open_path', { path: gate.video }).catch((e) => toast(String(e), true)); }
 });
 
+document.body.classList.toggle('ny', NY);
+if (NY) $('garland').innerHTML = garland();
+
 (async () => {
   try { ov = await call('get_overview'); }
   catch (e) { $('main').innerHTML = `<h1>Error</h1><div class="sub">${esc(e)}</div>`; return; }
@@ -596,10 +720,16 @@ function demo(cmd, args) {
     env: { dcs_path: 'E:\\Games\\DCS World', saved_games: 'C:\\Users\\pilot\\Saved Games\\DCS', dcs_found: true, sg_found: true, version: '2.9.22.1234', edition: 'Steam' },
     settings: { dcs_path: 'E:\\Games\\DCS World', saved_games: 'C:\\Users\\pilot\\Saved Games\\DCS', mods_base: 'D:\\Games', lang: '', setup_done: !location.hash.includes('setup') },
     mods_dir: 'D:\\Games\\HyperWest Mods', catalog_error: '', launcher_version: '0.3.7', repo_url: 'https://github.com/HyperWestProd/hyperwest-mods',
-    families: [{ id: 'map', name: 'Карта', icon: 'map', desc: 'Лёгкая карта вместо F10: монитор и VR, любой модуль' }],
-    mods: [{ id: 'litemap', family: 'map', module: 'ALL', module_name: 'Любой модуль', title: 'LiteMap (PvE)', version: '0.45', touches_dcs: false,
-      status: location.hash.includes('upd') ? 'update' : 'installed', installed_version: location.hash.includes('upd') ? '0.27' : '0.45', installed_dcs_version: '2.9.22.1234',
-      package_dir: 'D:\\Games\\HyperWest Mods\\packages\\litemap\\0.45', source_url: '', changelog: 'LiteMap 0.45, сборка PvE.', download_size: 4100000 }],
+    families: [['ipad', 'iPad', 'ipad', 'Планшет в кабине: оружие, карта, чек-листы'], ['map', 'Карта', 'map', 'Лёгкая карта вместо F10: монитор и VR, любой модуль'], ['nvg', 'ПНВ', 'hud', 'Очки ночного видения'],
+      ['lights', 'Гирлянда', 'fps', 'Новогодняя гирлянда на самолёт'], ['drone', 'Дроны', 'pylon', 'Shahed-238 под управлением ИИ для своих миссий']].map(([id, name, icon, desc]) => ({ id, name, icon, desc })),
+    mods: [['mig29-tablet', 'ipad', 'MiG-29', 'iPad для МиГ-29А', '5.11', 'installed', 'v5.11: логотип и экран блокировки при включении, шторка с часами, погодой и календарём, скруглённые углы экрана.'],
+      ['litemap', 'map', 'ALL', 'LiteMap (PvE)', '0.45', location.hash.includes('upd') ? 'update' : 'installed', 'LiteMap 0.45, сборка PvE.'],
+      ['mig29-nvg', 'nvg', 'MiG-29', 'ПНВ для МиГ-29А', '0.12', 'update', 'v0.12: очки и свет линз передаются друзьям по-новому и уживаются с гирляндой 0.4.'],
+      ['mig29-lights', 'lights', 'MiG-29', 'Новогодняя гирлянда для МиГ-29А', '0.4', 'not_installed', 'v0.4: гирлянда работает вместе с очками ПНВ 0.12, старые огни заменяются сами.'],
+      ['shahed-238-ai', 'drone', 'ALL', 'Shahed-238 (дрон ИИ)', '0.9.8', 'not_installed', 'v0.9.8: дрон для своих миссий.']].map(([id, family, module, title, version, status, changelog]) => ({
+      id, family, module, title, version, status, changelog, module_name: module === 'ALL' ? 'Любой модуль' : 'МиГ-29А', touches_dcs: module !== 'ALL', author: family === 'drone' ? 'HyperWest Mods, 3D: TPG' : '',
+      guide: family === 'drone' ? 'Дрон Shahed-238 (Geran-3) как настоящий самолёт под управлением ИИ, а не ракета. Работает в любой миссии и на любой карте, скрипты не нужны.\nАВТОРЫ\n• 3D-модель и текстуры дрона сделаны не нами. Их автор TPG (TheProperGrip). Спасибо ему за модель!\n• Всё остальное в этом моде сделал HyperWest Mods.' : '',
+      installed_version: status === 'update' ? '0.11' : version, installed_dcs_version: '2.9.22.1234', package_dir: '', source_url: '', download_size: 4100000 })),
     patch: { changed: false, from: '', to: '2.9.22.1234', broken: 0 },
   };
   if (cmd === 'key_ok') return Promise.resolve(!location.hash.includes('key'));
@@ -616,6 +746,10 @@ function demo(cmd, args) {
     return demo('cleanup_info').then((i) => { const sum = (f) => i.items.filter((x) => args.ids.includes(x.id) && f(x)).reduce((a, x) => a + x.size, 0);
       const r = { freed: sum((x) => x.id !== 'tracks'), binned: args.ids.includes('tracks') ? 9e8 : 0, skipped: 0, no_bin: false }; args.ids.forEach((x) => demo.cleaned.add(x)); return r; });
   }
-  if (cmd === 'run_action') return new Promise((r) => setTimeout(() => r(d), 800));
+  if (cmd === 'run_action') return new Promise((r) => setTimeout(() => {
+    const m = d.mods.find((x) => x.id === args.modId);
+    m.status = args.action === 'uninstall' ? 'not_installed' : 'installed'; m.installed_version = m.version;
+    r(d);
+  }, 1500));
   return Promise.resolve(d);
 }

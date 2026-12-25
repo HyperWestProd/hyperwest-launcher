@@ -1,6 +1,7 @@
 // Interface texts: Russian, Ukrainian, English.
 const L = {
-  ru: { cleanup: 'Очистка DCS',
+  ru: { all_mods: 'Все моды', mods_sub: 'Выбери мод, чтобы посмотреть скриншоты, описание и клавиши', hello_ny: 'С Новым годом, пилот!', b_more: 'Подробнее', b_prev: 'Назад', b_next: 'Дальше', b_big: 'Открыть на всё окно', tab_about: 'Описание', tab_tips: 'Подсказки', tab_keys: 'Клавиши', tab_new: 'Что нового',
+    cleanup: 'Очистка DCS',
     cl_sub: 'Отметь, что убрать. Моды, бинды и миссии останутся на месте.', cl_g1: 'Если игра тормозит или глючит', cl_g2: 'Освободить место',
     cl_shaders: 'Шейдеры DCS', cl_shaders_d: 'Папки fxo и metashaders2. Игра соберёт их снова, поэтому первый запуск будет дольше.',
     cl_dxcache: 'Кэш NVIDIA (DXCache)', cl_dxcache_d: 'Шейдеры в драйвере видеокарты. Все игры один раз загрузятся дольше.',
@@ -57,7 +58,8 @@ const L = {
     w4_t: 'Всё готово', w4_d: 'Проверь пути и жми «Начать».', w_back: 'Назад', w_next: 'Далее', w_finish: 'Начать',
     w_skip_dcs: 'DCS не найден? Укажи путь вручную через «Обзор…».',
   },
-  uk: { cleanup: 'Очищення DCS',
+  uk: { all_mods: 'Усі моди', mods_sub: 'Обери мод, щоб подивитися скриншоти, опис і клавіші', hello_ny: 'З Новим роком, пілоте!', b_more: 'Докладніше', b_prev: 'Назад', b_next: 'Далі', b_big: 'Відкрити на все вікно', tab_about: 'Опис', tab_tips: 'Підказки', tab_keys: 'Клавіші', tab_new: 'Що нового',
+    cleanup: 'Очищення DCS',
     cl_sub: 'Познач, що прибрати. Моди, бінди та місії залишаться на місці.', cl_g1: 'Якщо гра гальмує або глючить', cl_g2: 'Звільнити місце',
     cl_shaders: 'Шейдери DCS', cl_shaders_d: 'Теки fxo і metashaders2. Гра збере їх знову, тому перший запуск буде довшим.',
     cl_dxcache: 'Кеш NVIDIA (DXCache)', cl_dxcache_d: 'Шейдери в драйвері відеокарти. Усі ігри один раз завантажаться довше.',
@@ -114,7 +116,8 @@ const L = {
     w4_t: 'Усе готово', w4_d: 'Перевір шляхи і тисни «Почати».', w_back: 'Назад', w_next: 'Далі', w_finish: 'Почати',
     w_skip_dcs: 'DCS не знайдено? Вкажи шлях вручну через «Огляд…».',
   },
-  en: { cleanup: 'DCS cleanup',
+  en: { all_mods: 'All mods', mods_sub: 'Pick a mod to see its screenshots, description and keys', hello_ny: 'Happy New Year, pilot!', b_more: 'Details', b_prev: 'Previous', b_next: 'Next', b_big: 'Open in the full window', tab_about: 'Description', tab_tips: 'Tips', tab_keys: 'Keys', tab_new: 'What’s new',
+    cleanup: 'DCS cleanup',
     cl_sub: 'Tick what to remove. Mods, key binds and missions stay where they are.', cl_g1: 'If the game stutters or glitches', cl_g2: 'Free up space',
     cl_shaders: 'DCS shaders', cl_shaders_d: 'The fxo and metashaders2 folders. The game rebuilds them, so the first start takes longer.',
     cl_dxcache: 'NVIDIA cache (DXCache)', cl_dxcache_d: 'Shaders kept by the graphics driver. All games load longer once.',
