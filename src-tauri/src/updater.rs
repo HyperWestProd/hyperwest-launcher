@@ -76,14 +76,17 @@ pub async fn launcher_update_apply(app: AppHandle) -> Result<(), String> {
         let mut r = resp.into_reader();
         let mut data = Vec::new();
         let mut buf = vec![0u8; 256 * 1024];
+        let mut shown = 0u64;
         loop {
             let n = r.read(&mut buf).map_err(|e| crate::i18n::t("dl_broken", &[&e.to_string()]))?;
             if n == 0 {
                 break;
             }
             data.extend_from_slice(&buf[..n]);
-            if total > 0 {
-                let _ = a2.emit("launcher_progress", data.len() as u64 * 100 / total);
+            let pct = if total > 0 { data.len() as u64 * 100 / total } else { 0 };
+            if pct > shown {
+                shown = pct;
+                let _ = a2.emit("launcher_progress", pct);
             }
         }
         let hash: String = Sha256::digest(&data).iter().map(|b| format!("{b:02x}")).collect();

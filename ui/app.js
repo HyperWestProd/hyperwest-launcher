@@ -153,11 +153,18 @@ if (T) {
 }
 
 // ------------------------------------------------------------ layout
+// Draws only what really changed: a check in the background must not take away the element under the mouse.
+function put(el, html, always) {
+  if (!always && el.drawn === html) return false;
+  el.innerHTML = el.drawn = html;
+  return true;
+}
+
 function renderTop() {
   $('brandSub').textContent = '· ' + tr('brand_sub');
   $('logTitle').textContent = tr('log');
   $('logClose').textContent = tr('hide');
-  $('langs').innerHTML = ['en', 'uk', 'ru'].map((l) => `<button class="${LANG === l ? 'on' : ''}" data-lang="${l}" title="${l.toUpperCase()}">${FLAGS[l]}</button>`).join('');
+  put($('langs'), ['en', 'uk', 'ru'].map((l) => `<button class="${LANG === l ? 'on' : ''}" data-lang="${l}" title="${l.toUpperCase()}">${FLAGS[l]}</button>`).join(''));
   const e = ov.env;
   let color = 'var(--ok)', text;
   if (!e.dcs_found) { color = 'var(--bad)'; text = tr('dcs_none'); }
@@ -165,7 +172,7 @@ function renderTop() {
     text = `DCS ${e.version || '?'}${e.edition ? ' · ' + e.edition : ''}`;
     if (ov.patch.changed) { color = 'var(--warn)'; text += ' · ' + tr('dcs_patch'); }
   }
-  $('dcsChip').innerHTML = `<div class="dot" style="background:${color}"></div><span>${esc(text)}</span>`;
+  put($('dcsChip'), `<div class="dot" style="background:${color}"></div><span>${esc(text)}</span>`);
 }
 
 function renderSide() {
@@ -173,7 +180,7 @@ function renderSide() {
   const updN = ov.mods.filter((m) => m.status === 'update').length;
   const nav = (name, icon, label, extra = '') =>
     `<button class="nav n-${name} ${page.name === name ? 'on' : ''}" data-go="${name}">${I[icon](page.name === name ? '#EEF2F8' : '#8C97A8')}${esc(label)}${extra}</button>`;
-  $('side').innerHTML =
+  put($('side'),
     nav('home', 'home', tr('home')) +
     nav('mods', 'grid', tr('all_mods')) +
     nav('mymods', 'box', tr('mymods'), brokenN ? `<span class="b">${brokenN}</span>` : '') +
@@ -183,7 +190,7 @@ function renderSide() {
     ov.families.map((f) => `<button class="mini ${page.name === 'family' && page.id === f.id ? 'on' : ''}" style="${tint(f)}" data-fam="${esc(f.id)}">${tile(f, 'xs', 21)}${esc(famName(f))}</button>`).join('') +
     `<div class="foot">${nav('settings', 'gear', tr('settings'))}Launcher ${esc(ov.launcher_version)}${lu && lu.available
       ? `<br><button class="btn s p" style="margin-top:8px;width:100%;justify-content:center" data-lupdate ${luBusy !== null ? 'disabled' : ''}>${luBusy !== null ? spinner + ' ' + luBusy + '%' : esc(tr('b_lu')) + ' ' + esc(lu.latest)}</button>`
-      : ''}</div>`;
+      : ''}</div>`);
 }
 
 const alertBox = (kind, iconHtml, title, desc, btn) =>
@@ -277,10 +284,22 @@ function renderBg() {
   const home = page.name === 'home' && feat, bg = $('bg');
   document.querySelector('.win').classList.toggle('onhome', !!home);
   if (!home || bg.dataset.id === feat) return;
-  bg.dataset.id = feat;
-  const src = (size) => `shots/${feat}-${PAGES[feat].bg}${size}.webp`;
-  while (bg.children.length > 1) bg.firstChild.remove();
-  bg.insertAdjacentHTML('beforeend', `<div class="lay"><div class="amb" style="background-image:url('${src('-s')}')"></div><div class="pic169"><img src="${src('')}" alt=""></div></div>`);
+  const id = bg.dataset.id = feat, first = !bg.children.length;
+  const lay = document.createElement('div'), im = new Image();
+  lay.className = 'lay';
+  lay.innerHTML = `<div class="amb" style="background-image:url('shots/${id}-blur.webp')"></div><div class="pic169"></div>`;
+  im.alt = '';
+  im.src = `shots/${id}-bg.webp`;
+  const show = () => {
+    while (bg.children.length > 1) bg.firstChild.remove();
+    bg.append(lay);
+  };
+  if (first) show(); // at the start: the soft colours at once, the photo as soon as it is ready
+  const ready = () => {
+    lay.lastChild.append(im);
+    if (!first && bg.dataset.id === id) show(); // the mouse may be on another mod already
+  };
+  im.decode().then(ready, ready);
 }
 
 function showFeat(ev) {
@@ -290,10 +309,16 @@ function showFeat(ev) {
   $('hero').innerHTML = heroText();
   document.querySelectorAll('[data-feat]').forEach((x) => x.classList.toggle('on', x === b));
   renderBg();
+  drawnNow();
 }
 document.addEventListener('pointerover', showFeat);
 // a mod in the menu or on the home screen may be opened next
-document.addEventListener('pointerover', (ev) => { const b = ev.target.closest && ev.target.closest('.mini,.fcard'); if (b && PAGES[b.dataset.fam]) warm(shot(b.dataset.fam, 0)); });
+let hover = 0;
+document.addEventListener('pointerover', (ev) => {
+  const b = ev.target.closest && ev.target.closest('.mini,.fcard');
+  clearTimeout(hover);
+  if (b && PAGES[b.dataset.fam]) hover = setTimeout(() => warm(shot(b.dataset.fam, 0)), 80); // not for every mod the mouse flies over
+});
 document.addEventListener('focusin', showFeat);
 
 function pageMods() {
@@ -379,14 +404,25 @@ function renderBig() {
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
 const SLIDE = { duration: 230, easing: 'cubic-bezier(.22,.8,.24,1)', fill: 'both' };
 
-// Photos that are likely to be next are decoded in advance; only the last ones are kept.
+// Photos that are likely to be next are decoded in advance, one at a time and the newest wish first; only the last ones are kept.
 const pool = new Map();
+let wishes = [], warming = false;
 function warm(src) {
-  const im = pool.get(src) || new Image();
-  if (!im.src) { im.src = src; im.decode().catch(() => {}); }
-  pool.delete(src);
+  const im = pool.get(src);
+  if (im) { pool.delete(src); pool.set(src, im); return; }
+  wishes = wishes.filter((x) => x !== src).slice(-7);
+  wishes.push(src);
+  warmNext();
+}
+function warmNext() {
+  if (warming || !wishes.length) return;
+  warming = true;
+  const src = wishes.pop(), im = new Image();
+  im.src = src;
   pool.set(src, im);
-  if (pool.size > 24) pool.delete(pool.keys().next().value);
+  if (pool.size > 16) pool.delete(pool.keys().next().value);
+  const next = () => { warming = false; warmNext(); };
+  im.decode().then(next, next);
 }
 
 // The new photo pushes the old one out: dir 1 to the left, -1 to the right. A new push finishes the one before it.
@@ -409,6 +445,7 @@ function setShot(n, dir) {
   document.querySelector('.cnt').textContent = `${i + 1} / ${all}`;
   document.querySelectorAll('.main:not(.ghost) .thumbs button').forEach((b, k) => b.classList.toggle('on', k === i));
   showThumb(true);
+  drawnNow();
   [1, -1, 2].forEach((d) => warm(shot(id, (i + d + all) % all)));
 }
 const stepShot = (d) => setShot(view.shot + d, d);
@@ -442,6 +479,7 @@ function turnPage(open, card, change) { // card finds the element the window bel
   ghost.inert = true;
   Object.assign(ghost.style, { left: box.left - zero.left + 'px', top: box.top - zero.top + 'px', width: box.width + 'px', height: box.height + 'px' });
   ghost.append(...main.childNodes);
+  main.drawn = null;
   body.append(ghost);
   ghost.scrollTop = top;
   change();
@@ -726,28 +764,61 @@ async function startWizard() {
 }
 
 // ------------------------------------------------------------ render
+function pageHtml() {
+  if (forced) return `<h1>${esc(tr('b_lu'))} ${esc(lu.latest)}</h1><div class="sub">${luBusy}%</div>`;
+  switch (page.name) {
+    case 'family': return pageFamily(page.id);
+    case 'settings': return pageSettings();
+    case 'mods': return pageMods();
+    case 'mymods': return pageMyMods();
+    case 'updates': return pageUpdates();
+    case 'cleanup': return pageCleanup();
+    default: return pageHome();
+  }
+}
+
+// The window over everything, if there is one.
+function overHtml() {
+  if (gate) return renderGate();
+  if (wiz && wiz.first) return renderWizard();
+  if (page.name === 'family' && view.big && PAGES[page.id]) return renderBig();
+  return page.name === 'cleanup' && cl.ask ? renderAsk() : '';
+}
+
+// The page was changed in place (another photo, another mod on the home screen): remember it as drawn.
+function drawnNow() {
+  $('main').drawn = pageHtml();
+  render.over = overHtml();
+}
+
 function render() {
   if (!ov) return;
+  const foc = document.activeElement, field = foc && foc.id && foc.matches('input') ? { id: foc.id, a: foc.selectionStart, b: foc.selectionEnd } : null;
   renderTop();
   renderSide();
-  const p = page.name;
+  const p = page.name, main = $('main');
   // a mod description scrolls inside its own box: keep the place when the same page is drawn again
   const at = page.name + (page.id || ''), box = document.querySelector('.guide');
   const same = render.at === at, top = box && same ? box.scrollTop : 0;
   const strip = document.querySelector('.thumbs'), left = strip && same ? strip.scrollLeft : 0;
   render.at = at;
-  $('main').innerHTML = p === 'family' ? pageFamily(page.id) : p === 'settings' ? pageSettings() : p === 'mods' ? pageMods() : p === 'mymods' ? pageMyMods() : p === 'updates' ? pageUpdates() : p === 'cleanup' ? pageCleanup() : pageHome();
-  $('main').classList.toggle('fit', p === 'family' || p === 'home');
-  $('main').classList.toggle('mod', p === 'family');
-  if (!same) $('main').scrollTop = 0;
-  if (top) document.querySelector('.guide').scrollTop = top;
-  if (p === 'family') { const t = document.querySelector('.thumbs'); if (t && same) t.scrollLeft = left; showThumb(false); }
+  const fresh = put(main, pageHtml(), p === 'settings' || p === 'cleanup'); // these two have fields with their own state
+  main.classList.toggle('fit', p === 'family' || p === 'home');
+  main.classList.toggle('mod', p === 'family');
+  if (!same) main.scrollTop = 0;
+  if (fresh) {
+    if (top) main.querySelector('.guide').scrollTop = top;
+    if (p === 'family') { const t = main.querySelector('.thumbs'); if (t && same) t.scrollLeft = left; showThumb(false); }
+  }
   renderBg();
-  document.querySelectorAll('.wiz,.clask,.lightbox').forEach((x) => x.remove());
-  if (gate) document.querySelector('.win').insertAdjacentHTML('beforeend', renderGate());
-  else if (wiz && wiz.first) document.querySelector('.win').insertAdjacentHTML('beforeend', renderWizard());
-  else if (p === 'family' && view.big && PAGES[page.id]) document.querySelector('.win').insertAdjacentHTML('beforeend', renderBig());
-  else if (p === 'cleanup' && cl.ask) document.querySelector('.win').insertAdjacentHTML('beforeend', renderAsk());
+  const over = overHtml(), old = document.querySelectorAll('.wiz,.clask,.lightbox');
+  if (over !== render.over || old.length !== (over ? 1 : 0)) {
+    old.forEach((x) => x.remove());
+    if (over) document.querySelector('.win').insertAdjacentHTML('beforeend', over);
+    render.over = over;
+  }
+  const again = field && $(field.id);
+  if (again && again !== document.activeElement) { again.focus(); again.setSelectionRange(field.a, field.b); }
 }
 
 // typing in a path field: re-check paths (setup and settings)
@@ -801,12 +872,15 @@ document.addEventListener('click', async (ev) => {
 });
 
 // ------------------------------------------------------------ start
+let forced = false;
 async function forceUpdate() {
   // temporary: every launcher installs a newer version on start
   try { lu = await call('launcher_update_info'); } catch (e) { return; }
-  if (!lu || !lu.available) return;
-  $('main').innerHTML = `<h1>${esc(tr('b_lu'))} ${esc(lu.latest)}</h1><div class="sub">…</div>`;
+  if (!lu || !lu.available || busy) return;
+  const page = () => { try { render(); } catch (e) { /* a page that cannot be drawn must not stop the update */ } };
+  forced = true; busy = 'launcher'; luBusy = 0; page();
   try { await call('launcher_update_apply'); } catch (e) { toast(String(e), true); }
+  forced = false; busy = null; luBusy = null; page();
 }
 
 // ------------------------------------------------------------ access code
@@ -865,6 +939,7 @@ if (NY) $('garland').innerHTML = garland();
   LANG = ov.settings.lang || ((navigator.language || 'en').startsWith('uk') ? 'uk' : (navigator.language || '').startsWith('ru') ? 'ru' : 'en');
   document.documentElement.lang = LANG;
   if (!ov.settings.setup_done && T) await call('set_lang', { lang: LANG });
+  if (ov.settings.setup_done) { try { render(); } catch (e) { console.error(e); } } // the window is ready at once, the checks go on behind it
   if (T) await forceUpdate();
   let ok = true;
   try { ok = await call('key_ok'); } catch (e) { /* offline: installed mods and the saved catalog still work */ }
@@ -876,7 +951,7 @@ if (NY) $('garland').innerHTML = garland();
   }
   render();
   if (!wiz) checkUpdates(false);
-  setTimeout(() => flagships().forEach((f) => warm(`shots/${f.id}-${PAGES[f.id].bg}.webp`)), 400); // backgrounds of the home screen
+  setTimeout(() => flagships().forEach((f) => warm(`shots/${f.id}-bg.webp`)), 1500); // backgrounds of the home screen, when the start is over
   checkLauncher().then(() => { if (!busy) render(); });
   setInterval(() => { checkUpdates(false); checkLauncher().then(() => { if (!busy) render(); }); }, 30 * 60 * 1000);
 })();

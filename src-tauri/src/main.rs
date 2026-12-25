@@ -510,7 +510,7 @@ struct PathCheck {
 }
 
 /// What the launcher found by itself (for the first-run setup).
-#[tauri::command]
+#[tauri::command(async)] // reads many files: not on the thread of the window
 fn setup_defaults() -> state::Settings {
     let s = state::load_settings();
     let docs = std::env::var("USERPROFILE").map(|u| format!("{u}\\Documents")).unwrap_or_default();
@@ -528,7 +528,7 @@ fn mods_base_ok(base: &str) -> bool {
     !base.is_empty() && p.is_absolute() && p.parent().map(|x| x.exists()).unwrap_or(true)
 }
 
-#[tauri::command]
+#[tauri::command(async)] // reads many files: not on the thread of the window
 fn check_paths(app: AppHandle, settings: state::Settings) -> PathCheck {
     let dcs = PathBuf::from(&settings.dcs_path);
     let dcs_ok = !settings.dcs_path.is_empty() && env::is_dcs_dir(&dcs);
@@ -542,7 +542,7 @@ fn check_paths(app: AppHandle, settings: state::Settings) -> PathCheck {
 }
 
 /// Saves paths (first-run setup or Settings). Creates "<folder>\HyperWest Mods".
-#[tauri::command]
+#[tauri::command(async)] // reads many files: not on the thread of the window
 fn save_settings(app: AppHandle, settings: state::Settings) -> Result<Overview, String> {
     let mut s = settings;
     if !s.mods_base.is_empty() {
@@ -572,7 +572,7 @@ fn set_lang(lang: String) -> Result<(), String> {
 
 // ------------------------------------------------------------------ commands
 
-#[tauri::command]
+#[tauri::command(async)] // reads many files: not on the thread of the window
 fn get_overview(app: AppHandle) -> Overview {
     build_overview(&app)
 }
