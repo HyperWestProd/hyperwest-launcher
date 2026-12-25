@@ -34,6 +34,11 @@ const famName = (f) => (info(f) ? info(f).name : f.name);
 // size: '' full, '-m' for a card in the list (first CARD_SHOTS photos only), '-s' tiny
 const shot = (fid, i, size = '') => `shots/${fid}-${PAGES[fid].shots[i]}${size}.webp`;
 // A photo over its own tiny copy: there is always a picture, even while the full one is being decoded.
+// Mod page gallery: a demo video (shots/<mod>-video.mp4, poster <mod>-video.webp) goes before the photos.
+const slides = (fid) => (PAGES[fid].video ? ['video', ...PAGES[fid].shots] : PAGES[fid].shots);
+const slidePic = (fid, i, size = '') => `shots/${fid}-${slides(fid)[i]}${size}.webp`;
+const slide1 = (fid, i, size) => slides(fid)[i] !== 'video' ? photo(fid, i - (PAGES[fid].video ? 1 : 0), size)
+  : `<div class="ph vid" style="background-image:url('${slidePic(fid, i, '-s')}')"><img src="${slidePic(fid, i)}" alt=""><video muted loop playsinline preload="none" disablepictureinpicture data-vid="${fid}"></video><span class="vbadge">▶</span></div>`;
 const photo = (fid, i, size) => `<div class="ph" style="background-image:url('${shot(fid, i, '-s')}')"><img src="${shot(fid, i, size)}" alt="" decoding="async"></div>`;
 const plate = (m) => `<span class="mc">${m.module === 'ALL' ? I.any() : m.module === 'MiG-29' ? I.mig() : ''}${esc(m.module === 'ALL' ? m.module_name : m.module)}</span>`;
 const NY = [11, 0].includes(new Date().getMonth()); // New Year look: December and January only
@@ -384,9 +389,9 @@ function pageFamily(fid) {
   const touches = ms.some((m) => m.touches_dcs);
   const kv = (k, v) => `<div class="kv">${esc(k)}<b>${v}</b></div>`;
   const tabs = famTabs(f, ms), tab = Math.min(view.tab, tabs.length - 1);
-  const gallery = p ? `<div class="shot"><button class="full" data-big aria-label="${esc(tr('b_big'))}">${photo(fid, view.shot)}</button>
-      <button class="ar l" data-step="-1" aria-label="${esc(tr('b_prev'))}">${I.left('#fff')}</button><button class="ar r" data-step="1" aria-label="${esc(tr('b_next'))}">${I.right('#fff')}</button><span class="cnt">${view.shot + 1} / ${p.shots.length}</span></div>
-    <div class="thumbs">${p.shots.map((_, i) => `<button class="${i === view.shot ? 'on' : ''}" data-shot="${i}" aria-label="${i + 1}"><img src="${shot(fid, i, '-s')}" alt=""></button>`).join('')}</div>`
+  const gallery = p ? `<div class="shot"><button class="full" data-big aria-label="${esc(tr('b_big'))}">${slide1(fid, view.shot)}</button>
+      <button class="ar l" data-step="-1" aria-label="${esc(tr('b_prev'))}">${I.left('#fff')}</button><button class="ar r" data-step="1" aria-label="${esc(tr('b_next'))}">${I.right('#fff')}</button><span class="cnt">${view.shot + 1} / ${slides(fid).length}</span></div>
+    <div class="thumbs">${slides(fid).map((x, i) => `<button class="${i === view.shot ? 'on' : ''}${x === 'video' ? ' tv' : ''}" data-shot="${i}" aria-label="${i + 1}"><img src="${slidePic(fid, i, '-s')}" alt=""></button>`).join('')}</div>`
     : `<div class="shot noimg">${I[iconKey(f)]('#fff', 150)}</div>`;
   return `<div class="modpage" style="${tint(f)}"><div class="crumb"><a data-back>${I.left('#A3AEBF', 15)}${esc(tr(BACK[view.from]))}</a></div>
     <div class="mhead"><div class="gal">${gallery}</div>
@@ -400,10 +405,37 @@ function pageFamily(fid) {
 }
 
 function renderBig() {
-  return `<div class="lightbox" role="dialog" aria-modal="true" data-bigclose><div class="stage">${photo(page.id, view.shot)}</div>
+  return `<div class="lightbox" role="dialog" aria-modal="true" data-bigclose><div class="stage">${slide1(page.id, view.shot)}</div>
     <button class="ar l" data-step="-1" aria-label="${esc(tr('b_prev'))}">${I.left('#fff', 24)}</button><button class="ar r" data-step="1" aria-label="${esc(tr('b_next'))}">${I.right('#fff', 24)}</button>
     <button class="ar x" data-bigclose aria-label="${esc(tr('hide'))}">${I.cross('#fff')}</button></div>`;
 }
+
+// ------------------------------------------------------------ demo video
+// Only the video on screen plays: not while a page moves, not on another photo, not when another window is in front.
+// The file is read once into memory (a blob), so turning the photos never loads it again.
+const vfile = new Map(), vtime = new Map();
+const vsrc = (fid) => { if (!vfile.has(fid)) vfile.set(fid, fetch(`shots/${fid}-video.mp4`).then((r) => r.blob()).then((b) => URL.createObjectURL(b)).catch(() => { vfile.delete(fid); return null; })); return vfile.get(fid); };
+function syncVideo() {
+  clearTimeout(syncVideo.t);
+  const vids = document.querySelectorAll('video[data-vid]');
+  if (!vids.length) return;
+  if (motion) { syncVideo.t = setTimeout(syncVideo, 120); vids.forEach((v) => v.pause()); return; }
+  const big = document.querySelector('.lightbox');
+  vids.forEach((v) => {
+    const ph = v.parentElement, fid = v.dataset.vid;
+    const on = ph.isConnected && !ph.nextElementSibling && !v.closest('.ghost') && (!big || big.contains(v)) && !document.body.classList.contains('away') && !document.hidden;
+    if (!on) { if (!v.paused) { vtime.set(fid, v.currentTime); v.pause(); } return; }
+    if (!v.src) {
+      v.addEventListener('playing', () => ph.classList.add('on'), { once: true });
+      v.addEventListener('loadedmetadata', () => { const t = vtime.get(fid); if (t) v.currentTime = t; }, { once: true });
+      vsrc(fid).then((u) => { if (u && !v.src && v.isConnected) { v.src = u; syncVideo(); } });
+      return;
+    }
+    if (v.paused) v.play().catch(() => {});
+  });
+}
+document.addEventListener('visibilitychange', syncVideo);
+new MutationObserver(syncVideo).observe(document.body, { attributes: true, attributeFilter: ['class'] });
 
 // ------------------------------------------------------------ motion
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
@@ -431,12 +463,12 @@ function warmNext() {
 }
 
 // The new photo pushes the old one out: dir 1 to the left, -1 to the right. A new push finishes the one before it.
-function slide(stage, fid, i, dir, size) {
+function slide(stage, fid, i, dir, size, make = slide1) { // make: slide1 on the mod page, photo on a card
   const old = [...stage.querySelectorAll('.ph')], cur = old.pop();
   old.forEach((x) => x.remove());
   if (!cur) return;
   cur.getAnimations().forEach((a) => a.cancel());
-  cur.insertAdjacentHTML('afterend', photo(fid, i, size));
+  cur.insertAdjacentHTML('afterend', make(fid, i, size));
   const nu = cur.nextElementSibling;
   if (calm.matches) return cur.remove();
   cur.animate([{ transform: 'none' }, { transform: `translateX(${-100 * dir}%)` }], SLIDE).finished.then(() => cur.remove(), () => {});
@@ -444,14 +476,15 @@ function slide(stage, fid, i, dir, size) {
 }
 
 function setShot(n, dir) {
-  const id = page.id, all = PAGES[id].shots.length;
+  const id = page.id, all = slides(id).length;
   const i = view.shot = (n + all) % all;
   document.querySelectorAll('.main:not(.ghost) .shot .full,.lightbox .stage').forEach((x) => slide(x, id, i, dir));
   document.querySelector('.cnt').textContent = `${i + 1} / ${all}`;
   document.querySelectorAll('.main:not(.ghost) .thumbs button').forEach((b, k) => b.classList.toggle('on', k === i));
   showThumb(true);
   drawnNow();
-  [1, -1, 2].forEach((d) => warm(shot(id, (i + d + all) % all)));
+  [1, -1, 2].forEach((d) => warm(slidePic(id, (i + d + all) % all)));
+  syncVideo();
 }
 const stepShot = (d) => setShot(view.shot + d, d);
 
@@ -502,7 +535,7 @@ function turnPage(open, card, change) { // card finds the element the window bel
     win.classList.remove('window');
     moves.forEach((m) => m.cancel());
   };
-  moves[0].finished.then(() => { if (motion === stop) stop(); }, () => {});
+  moves[0].finished.then(() => { if (motion === stop) stop(); syncVideo(); }, () => {});
 }
 
 const inSight = (el) => { const q = el && el.getBoundingClientRect(); return q && q.width && q.bottom > 60 && q.top < innerHeight ? el : null; };
@@ -522,7 +555,7 @@ function openMod(id, el) {
     if (!(wiz && wiz.first)) wiz = null;
     render();
   });
-  if (PAGES[id]) [1, -1].forEach((d) => warm(shot(id, (d + PAGES[id].shots.length) % PAGES[id].shots.length)));
+  if (PAGES[id]) [1, -1].forEach((d) => warm(slidePic(id, (d + slides(id).length) % slides(id).length)));
 }
 
 function closeMod() {
@@ -546,7 +579,8 @@ function setBig(on) {
   if (!on) { place.reverse(); box.style.pointerEvents = 'none'; }
   stage.animate(place, opt);
   const fade = box.animate(on ? [{ opacity: 0 }, { opacity: 1, offset: 0.4 }, { opacity: 1 }] : [{ opacity: 1 }, { opacity: 1, offset: 0.55 }, { opacity: 0 }], opt);
-  if (!on) fade.finished.then(() => box.remove(), () => {});
+  if (!on) fade.finished.then(() => { box.remove(); syncVideo(); }, () => {});
+  else fade.finished.then(syncVideo, () => {});
 }
 
 document.addEventListener('click', (ev) => {
@@ -570,7 +604,7 @@ document.addEventListener('keydown', (ev) => {
 // A card in the list turns its photos over while the mouse is on it.
 let flip = null; // { card, i, timer }
 function flipTo(card, i, dir) {
-  slide(card.querySelector('.cover'), card.dataset.fam, i, dir, '-m');
+  slide(card.querySelector('.cover'), card.dataset.fam, i, dir, '-m', photo);
   card.querySelectorAll('.dots i').forEach((x, n) => x.classList.toggle('on', n === i));
 }
 function flipStop() {
@@ -853,6 +887,7 @@ function render() {
     if (over) document.querySelector('.win').insertAdjacentHTML('beforeend', over);
     render.over = over;
   }
+  syncVideo();
   const again = field && $(field.id);
   if (again && again !== document.activeElement) { again.focus(); again.setSelectionRange(field.a, field.b); }
 }

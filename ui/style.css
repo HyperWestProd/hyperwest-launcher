@@ -191,6 +191,12 @@ button:focus-visible,.guide:focus-visible{outline:2px solid #fff;outline-offset:
 .cover{position:relative;aspect-ratio:16/8.4;overflow:hidden}
 .ph{position:absolute;inset:0;background-size:cover;background-position:center;will-change:transform}
 .ph img{display:block;width:100%;height:100%;object-fit:cover}
+.ph video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity .25s}
+.ph.vid.on video{opacity:1}
+.vbadge{position:absolute;left:14px;bottom:14px;display:grid;place-items:center;width:34px;height:34px;border-radius:50%;background:rgba(9,12,17,.6);color:#fff;font-size:13px;transition:opacity .25s}
+.ph.vid.on .vbadge{opacity:0}
+.thumbs .tv{position:relative}
+.thumbs .tv::after{content:'▶';position:absolute;inset:0;display:grid;place-items:center;color:#fff;font-size:14px;text-shadow:0 1px 4px #000}
 .cover .mods,.cover .dots{z-index:1}
 .shot .full,.cover,.stage{contain:paint}
 .dots{position:absolute;left:0;right:0;bottom:12px;display:flex;justify-content:center;gap:5px;opacity:0;transition:opacity .25s}
@@ -259,7 +265,7 @@ button:focus-visible,.guide:focus-visible{outline:2px solid #fff;outline-offset:
 .keys>div{display:flex;align-items:center;gap:16px;min-height:46px;padding:6px 0;line-height:1.4;border-bottom:1px solid var(--line);color:#C6CEDA}
 .keys span:first-child{flex:none;width:196px;color:var(--txt)}
 .keys i{font-style:normal;color:var(--mut);margin:0 5px}
-kbd{display:inline-grid;place-items:center;height:30px;min-width:32px;padding:0 10px;border-radius:9px;font:600 13px Inter,sans-serif;background:linear-gradient(180deg,#2A3547,#1C2533);border:1px solid #3A475C;box-shadow:0 2px 0 #0B0F16}
+kbd{display:inline-grid;place-items:center;height:30px;min-width:32px;padding:0 10px;border-radius:9px;font:600 13px Inter,sans-serif;color:#2A1200;background:linear-gradient(160deg,#FFD36E,#FF9A3D 62%,#FF7A3D);border:1px solid rgba(255,214,140,.55);box-shadow:inset 0 1px 0 rgba(255,255,255,.45),0 2px 0 #8A3A10,0 6px 14px -8px rgba(255,138,61,.7)}
 .guide::-webkit-scrollbar{width:12px}
 .guide::-webkit-scrollbar-thumb{background:#3A4658;border-radius:8px;border:3px solid var(--bg)}
 .guide::-webkit-scrollbar-thumb:hover{background:#56657C}
