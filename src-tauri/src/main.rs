@@ -282,6 +282,11 @@ async fn key_set(key: String) -> Result<bool, String> {
     }).await.map_err(|e| e.to_string())?
 }
 
+#[tauri::command]
+async fn stats() -> Result<serde_json::Value, String> {
+    tauri::async_runtime::spawn_blocking(net::stats).await.map_err(|e| e.to_string())?
+}
+
 fn log(app: &AppHandle, mod_id: &str, line: &str) {
     let _ = app.emit("log", serde_json::json!({ "mod": mod_id, "line": line }));
 }
@@ -680,6 +685,7 @@ fn main() {
             key_ok,
             key_set,
             access_info,
+            stats,
             get_overview,
             check_updates,
             setup_defaults,
