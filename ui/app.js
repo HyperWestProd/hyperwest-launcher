@@ -732,6 +732,9 @@ function pageSettings() {
 
 // ------------------------------------------------------------ first-run setup
 const WSTEPS = 4;
+const SUPPORT = [['telegram', 'Telegram', 'https://t.me/HyperWest_official'], ['discord', 'Discord', 'https://discord.gg/GeaySCyWnq']];
+// Where to ask for help: under every window of the first start.
+const support = () => `<div class="help"><span>${esc(tr('help'))}</span>${SUPPORT.map(([icon, name, url]) => `<button type="button" class="btn s" data-open="${url}">${I[icon]()}${name}</button>`).join('')}</div>`;
 // First run: nothing to show yet, so say what is going on (or what went wrong).
 function renderBoot() {
   const err = boot.err;
@@ -739,7 +742,8 @@ function renderBoot() {
   return `<div class="wiz photo"><div class="wbox gate boot"><img class="glogo" src="logo.png" alt="">
     <h1>${esc(tr(err ? 'boot_err' : 'boot_t'))}</h1>
     <div class="d">${err ? '' : spinner}<span>${esc(text)}</span></div>
-    ${err ? `<button class="btn p" data-reboot>${esc(tr('b_retry'))}</button>` : ''}</div></div>`;
+    ${err ? `<button class="btn p" data-reboot>${esc(tr('b_retry'))}</button>` : ''}
+    ${support()}</div></div>`;
 }
 
 function renderWizard() {
@@ -760,6 +764,7 @@ function renderWizard() {
     ${body}
     <div class="wnav">${w.step > 1 ? `<button class="btn" data-wback>${esc(tr('w_back'))}</button>` : ''}<span class="sp"></span>
       ${w.step < WSTEPS ? `<button class="btn p" data-wnext ${okStep ? '' : 'disabled'}>${esc(tr('w_next'))}</button>` : `<button class="btn p" data-wfinish>${esc(tr('w_finish'))}</button>`}</div>
+    ${support()}
   </div></div>`;
 }
 
@@ -912,6 +917,7 @@ function renderGate() {
     ${steps}
     <div class="field ${g.bad ? 'bad' : ''}"><div class="in"><input id="pw" value="${esc(g.val)}" placeholder="${esc(tr('pw_ph'))}" autocomplete="off" spellcheck="false"><button class="btn p" ${g.wait ? 'disabled' : ''}>${esc(tr(g.wait ? 'pw_wait' : 'pw_go'))}</button></div>
     <div class="gerr">${esc(g.bad ? tr(g.link ? 'pw_link' : 'pw_bad') : '')}</div></div>
+    ${support()}
   </form></div>`;
 }
 
