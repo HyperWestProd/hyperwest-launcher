@@ -107,6 +107,8 @@ struct ModView {
     title: String,
     version: String,
     touches_dcs: bool,
+    /// "alpha" = a test version
+    stage: String,
     /// installed | update | broken | not_installed | no_module | no_download | locked
     status: String,
     installed_version: String,
@@ -155,6 +157,7 @@ fn mod_view(ctx: &Ctx, cat: &Catalog, st: &state::State, m: &Mod) -> ModView {
         title: pick(&m.title_i18n, &m.title),
         version: m.version.clone(),
         touches_dcs: m.touches_dcs,
+        stage: m.stage.clone(),
         status: status.into(),
         installed_version: rec.map(|r| r.version.clone()).unwrap_or_default(),
         installed_dcs_version: rec.map(|r| r.dcs_version.clone()).unwrap_or_default(),

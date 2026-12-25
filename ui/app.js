@@ -41,6 +41,8 @@ const slide1 = (fid, i, size) => slides(fid)[i] !== 'video' ? photo(fid, i - (PA
   : `<div class="ph vid" style="background-image:url('${slidePic(fid, i, '-s')}')"><img src="${slidePic(fid, i)}" alt=""><video muted loop playsinline preload="none" disablepictureinpicture data-vid="${fid}"></video><span class="vbadge">▶</span></div>`;
 const photo = (fid, i, size) => `<div class="ph" style="background-image:url('${shot(fid, i, '-s')}')"><img src="${shot(fid, i, size)}" alt="" decoding="async"></div>`;
 const plate = (m) => `<span class="mc">${m.module === 'ALL' ? I.any() : m.module === 'MiG-29' ? I.mig() : ''}${esc(m.module === 'ALL' ? m.module_name : m.module)}</span>`;
+const alphaTag = (cls = '') => `<span class="alpha ${cls}">ALPHA TEST</span>`; // a test version, "stage" in mod.json
+const isAlpha = (fid) => modsOf(fid).some((m) => m.stage === 'alpha');
 const NY = [11, 0].includes(new Date().getMonth()); // New Year look: December and January only
 const spinner = '<span class="spin"></span>';
 const isInst = (m) => ['installed', 'broken', 'update'].includes(m.status);
@@ -246,7 +248,7 @@ const CARD_SHOTS = 6; // photos a card in the list turns over under the mouse
 function familyCard(f) {
   const ms = modsOf(f.id), a = famAction(f), one = ms.length === 1 ? ms[0] : null, t = info(f);
   const ver = one ? (one.status === 'update' ? `${esc(one.installed_version)} → ${esc(one.version)}` : 'v' + esc(one.version)) : '';
-  const cover = t ? `${photo(f.id, 0, '-m')}<div class="dots">${PAGES[f.id].shots.slice(0, CARD_SHOTS).map((_, i) => `<i class="${i ? '' : 'on'}"></i>`).join('')}</div>` : `<span class="noimg">${I[iconKey(f)]('#fff', 96)}</span>`;
+  const cover = t ? `${photo(f.id, 0, '-m')}<div class="dots">${PAGES[f.id].shots.slice(0, CARD_SHOTS).map((_, i) => `<i class="${i ? '' : 'on'}"></i>`).join('')}</div>` : `<span class="noimg">${I[iconKey(f)]('#fff', 96)}${isAlpha(f.id) ? alphaTag('l') : ''}</span>`;
   return `<div class="card" style="${tint(f)}" data-fam="${esc(f.id)}"><div class="cover">${cover}<div class="mods">${ms.map(plate).join('')}</div></div>
     <div class="in"><div class="top">${tile(f)}<div><button class="nm" data-fam="${esc(f.id)}">${esc(famName(f))}</button><div class="ds">${esc(f.desc)}</div></div></div>
     <div class="bot"><div class="row">${a.st}<span class="ver">${ver}</span></div>${a.btn}</div></div></div>`;
@@ -352,9 +354,9 @@ function modRow(m, showTitle) {
   else if (m.status === 'update') actions = btn('install', 'p', 'b_update', I.upd('#1C0B00', 15)) + btn('uninstall', 'g danger', 'b_remove');
   else if (m.status === 'broken') actions = btn('install', 'p', 'b_fix', I.upd('#1C0B00', 15)) + btn('uninstall', 'g danger', 'b_remove');
   else if (m.status === 'not_installed') actions = btn('install', 'p', 'b_install', I.dl('#1C0B00'));
-  if (showTitle === 'side') return `<div class="mside"><div class="row">${plate(m)}${pill(m.status)}</div>${actions ? `<div class="acts">${actions}</div>` : ''}<div class="sb">${esc(sub)}</div></div>`;
+  if (showTitle === 'side') return `<div class="mside"><div class="row">${plate(m)}${m.stage === 'alpha' ? alphaTag() : ''}${pill(m.status)}</div>${actions ? `<div class="acts">${actions}</div>` : ''}<div class="sb">${esc(sub)}</div></div>`;
   return `<div class="mrow ${dim ? 'dim' : ''}" style="${fam(m.family) ? tint(fam(m.family)) : ''}">${fam(m.family) ? tile(fam(m.family)) : ''}
-    <div><div class="n">${esc(showTitle || m.module === 'ALL' ? m.title : m.module_name)}</div><div class="sb">${esc(sub)}</div></div>
+    <div><div class="n">${esc(showTitle || m.module === 'ALL' ? m.title : m.module_name)}${m.stage === 'alpha' ? alphaTag() : ''}</div><div class="sb">${esc(sub)}</div></div>
     <div class="r">${pill(m.status)}${actions}</div></div>`;
 }
 
@@ -392,7 +394,7 @@ function pageFamily(fid) {
   const gallery = p ? `<div class="shot"><button class="full" data-big aria-label="${esc(tr('b_big'))}">${slide1(fid, view.shot)}</button>
       <button class="ar l" data-step="-1" aria-label="${esc(tr('b_prev'))}">${I.left('#fff')}</button><button class="ar r" data-step="1" aria-label="${esc(tr('b_next'))}">${I.right('#fff')}</button><span class="cnt">${view.shot + 1} / ${slides(fid).length}</span></div>
     <div class="thumbs">${slides(fid).map((x, i) => `<button class="${i === view.shot ? 'on' : ''}${x === 'video' ? ' tv' : ''}" data-shot="${i}" aria-label="${i + 1}"><img src="${slidePic(fid, i, '-s')}" alt=""></button>`).join('')}</div>`
-    : `<div class="shot noimg">${I[iconKey(f)]('#fff', 150)}</div>`;
+    : `<div class="shot noimg">${I[iconKey(f)]('#fff', 150)}${isAlpha(fid) ? alphaTag('xl') : ''}</div>`;
   return `<div class="modpage" style="${tint(f)}"><div class="crumb"><a data-back>${I.left('#A3AEBF', 15)}${esc(tr(BACK[view.from]))}</a></div>
     <div class="mhead"><div class="gal">${gallery}</div>
       <aside><div class="ttl">${tile(f, 'big', 50)}<h1>${esc(famName(f))}</h1></div><p class="lead">${esc(info(f) ? info(f).lead : f.desc)}</p>
