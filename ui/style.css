@@ -91,7 +91,9 @@ h1{font-size:26px;font-weight:700;letter-spacing:-.02em}
 a.lnk{color:var(--acc);cursor:pointer;text-decoration:none}
 a.lnk:hover{text-decoration:underline}
 
-.gate{width:520px}
+.gate{width:520px;background:rgba(15,20,30,.93);border-color:rgba(255,255,255,.14);border-radius:30px;box-shadow:0 30px 90px rgba(0,0,0,.6)}
+.glogo{display:block;width:64px;height:64px;border-radius:18px;margin-bottom:18px}
+.wiz.photo{background:linear-gradient(rgba(9,12,17,.5),rgba(9,12,17,.72)),url(shots/lights-9.webp) center/cover}
 .gate .gvid{width:100%;justify-content:center;height:46px}
 .gsteps{margin:16px 0 18px;padding-left:20px;color:var(--mut);font-size:13.5px;line-height:1.8}
 .gerr{color:var(--bad);font-size:13px;min-height:18px;margin-top:8px}
@@ -136,12 +138,16 @@ button:focus-visible,.guide:focus-visible{outline:2px solid #fff;outline-offset:
 
 /* ---- home screen */
 #bg{position:absolute;inset:0;overflow:hidden;opacity:0;transition:opacity .4s}
-#bg img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transform:scale(1.05);transition:opacity .6s,transform 7s ease-out}
-#bg img.show{opacity:1;transform:none}
-#bg::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,rgba(9,12,17,.6) 18%,transparent 62%),linear-gradient(0deg,rgba(9,12,17,.88) 0,rgba(9,12,17,.5) 42%,rgba(9,12,17,0) 72%,rgba(9,12,17,.32) 100%)}
+/* the whole photo stands in the middle of the page area, its blurred copy fills the rest of the window */
+.lay{position:absolute;inset:0;animation:layin .4s ease-out}
+@keyframes layin{from{opacity:0}}
+.amb{position:absolute;inset:-70px;background-size:cover;background-position:center;filter:blur(34px) brightness(.55) saturate(1.2)}
+.pic169{position:absolute;left:232px;right:0;top:48px;bottom:0}
+.pic169 img{display:block;width:100%;aspect-ratio:16/9;max-height:100%;object-fit:cover;-webkit-mask:linear-gradient(#000 66%,transparent);mask:linear-gradient(#000 66%,transparent)}
+#bg::after{content:"";position:absolute;inset:48px 0 0 232px;background:linear-gradient(90deg,rgba(9,12,17,.55),transparent 46%),linear-gradient(0deg,rgba(9,12,17,.8),rgba(9,12,17,.34) 46%,transparent 74%)}
 .win>.tb,.win>.body{position:relative}
 .onhome #bg{opacity:1}
-.onhome .tb,.onhome .side{background:rgba(13,17,24,.62);backdrop-filter:blur(26px) saturate(1.5);border-color:rgba(255,255,255,.09)}
+.onhome .tb,.onhome .side{background:rgba(11,15,22,.6);border-color:rgba(255,255,255,.09)}
 .onhome .nav.on{background:rgba(255,255,255,.14)}
 .onhome .nav:not(.on):hover{background:rgba(255,255,255,.08)}
 .onhome .chip{background:rgba(255,255,255,.09);border-color:rgba(255,255,255,.1);color:#DCE3ED}
@@ -155,10 +161,10 @@ button:focus-visible,.guide:focus-visible{outline:2px solid #fff;outline-offset:
 .hero h1{font-size:clamp(34px,4.4vw,60px);line-height:1.04;font-weight:800;letter-spacing:-.035em;text-wrap:balance}
 .hero p{font-size:16px;line-height:1.5;color:#DCE3ED;max-width:560px}
 .hero .row{gap:10px;margin-top:4px}
-.btn.glass{background:rgba(255,255,255,.16);border-color:rgba(255,255,255,.22);backdrop-filter:blur(16px)}
+.btn.glass{background:rgba(58,68,84,.82);border-color:rgba(255,255,255,.22);}
 .flags{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:14px;margin-top:28px}
 .fcard{position:relative;display:flex;align-items:center;gap:14px;min-width:0;padding:16px;border-radius:26px;text-align:left;border:1px solid rgba(255,255,255,.13);
- background:linear-gradient(140deg,color-mix(in srgb,var(--c1) 40%,transparent),color-mix(in srgb,var(--c2) 14%,transparent)),rgba(15,20,30,.62);backdrop-filter:blur(22px);transition:transform .25s,border-color .25s}
+ background:linear-gradient(140deg,color-mix(in srgb,var(--c1) 40%,transparent),color-mix(in srgb,var(--c2) 14%,transparent)),rgba(17,22,33,.84);transition:transform .25s,border-color .25s}
 .fcard:hover{transform:translateY(-4px)}
 .fcard.on{border-color:color-mix(in srgb,var(--c1) 85%,#fff)}
 .fcard .ft{min-width:0}
@@ -171,8 +177,10 @@ button:focus-visible,.guide:focus-visible{outline:2px solid #fff;outline-offset:
  background:linear-gradient(155deg,color-mix(in srgb,var(--c1) 26%,var(--card)),color-mix(in srgb,var(--c2) 9%,var(--card)) 72%);transition:transform .25s,border-color .25s}
 .card:hover{transform:translateY(-4px);border-color:color-mix(in srgb,var(--c1) 70%,var(--line))}
 .cover{position:relative;aspect-ratio:16/8.4;overflow:hidden}
-.cover img{display:block;width:100%;height:100%;object-fit:cover}
-.gone{position:absolute;inset:0}
+.ph{position:absolute;inset:0;background-size:cover;background-position:center;will-change:transform}
+.ph img{display:block;width:100%;height:100%;object-fit:cover}
+.cover .mods,.cover .dots{z-index:1}
+.shot .full,.cover,.stage{contain:paint}
 .dots{position:absolute;left:0;right:0;bottom:12px;display:flex;justify-content:center;gap:5px;opacity:0;transition:opacity .25s}
 .card:hover .dots{opacity:1}
 .dots i{width:6px;height:6px;border-radius:9px;background:rgba(255,255,255,.55);box-shadow:0 0 4px rgba(0,0,0,.5);transition:width .3s,background .3s}
@@ -185,8 +193,8 @@ button:focus-visible,.guide:focus-visible{outline:2px solid #fff;outline-offset:
 .card .ds{margin-top:4px;font-size:13.5px;line-height:1.4;color:#BCC6D4}
 .card .bot{display:flex;align-items:center;justify-content:space-between;margin-top:auto;gap:8px}
 .mods{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
-.mc{white-space:nowrap;display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 12px 0 8px;border-radius:999px;font-size:13px;font-weight:600;color:#fff;background:rgba(10,14,21,.66);border:1px solid rgba(255,255,255,.18);backdrop-filter:blur(12px)}
-.hero .pill{height:30px;background:rgba(10,14,21,.66);backdrop-filter:blur(12px)}
+.mc{white-space:nowrap;display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 12px 0 8px;border-radius:999px;font-size:13px;font-weight:600;color:#fff;background:rgba(10,14,21,.8);border:1px solid rgba(255,255,255,.18);}
+.hero .pill{height:30px;background:rgba(10,14,21,.8);}
 
 /* ---- page of one mod */
 .main.fit>.modpage{flex:1 0 auto;display:flex;flex-direction:column;min-height:100%;height:0}
@@ -197,10 +205,9 @@ button:focus-visible,.guide:focus-visible{outline:2px solid #fff;outline-offset:
 .shot{position:relative;aspect-ratio:16/9;border-radius:26px;overflow:hidden;background:var(--card);border:1px solid color-mix(in srgb,var(--c1) 34%,var(--line))}
 .shot.noimg{display:grid;height:auto;background:linear-gradient(145deg,color-mix(in srgb,var(--c1) 62%,var(--card)),color-mix(in srgb,var(--c2) 34%,var(--card)))}
 .shot .full{position:relative;overflow:hidden;display:block;width:100%;height:100%;padding:0;border:0;background:none;cursor:zoom-in}
-.shot img{display:block;width:100%;height:100%;object-fit:cover}
-.ar{position:absolute;top:50%;width:44px;height:44px;margin-top:-22px;border-radius:50%;display:grid;place-items:center;border:1px solid rgba(255,255,255,.2);background:rgba(10,14,21,.6);backdrop-filter:blur(12px);opacity:.75;transition:opacity .2s,transform .2s}
+.ar{position:absolute;top:50%;width:44px;height:44px;margin-top:-22px;border-radius:50%;display:grid;place-items:center;border:1px solid rgba(255,255,255,.2);background:rgba(10,14,21,.6);opacity:.75;transition:opacity .2s,transform .2s}
 .ar:hover{opacity:1;transform:scale(1.08)}.ar.l{left:14px}.ar.r{right:14px}
-.cnt{position:absolute;right:16px;bottom:14px;font-size:12.5px;font-weight:600;padding:5px 11px;border-radius:999px;background:rgba(10,14,21,.66)}
+.cnt{position:absolute;right:16px;bottom:14px;font-size:12.5px;font-weight:600;padding:5px 11px;border-radius:999px;background:rgba(10,14,21,.8)}
 /* a low window: the panel on the right stands beside the text too */
 @media(max-height:760px){
  .modpage{display:grid!important;grid-template-columns:minmax(0,1fr) 292px;grid-template-rows:auto auto auto 1fr;column-gap:24px}
@@ -245,7 +252,7 @@ kbd{display:inline-grid;place-items:center;height:30px;min-width:32px;padding:0 
 .guide::-webkit-scrollbar-thumb{background:#3A4658;border-radius:8px;border:3px solid var(--bg)}
 .guide::-webkit-scrollbar-thumb:hover{background:#56657C}
 .lightbox{position:absolute;inset:0;z-index:8;display:grid;place-items:center;background:rgba(4,6,9,.94);cursor:zoom-out}
-.lightbox img{max-width:100%;max-height:100%;min-height:0;object-fit:contain}
+.stage{position:relative;overflow:hidden;width:min(100vw,177.78vh);aspect-ratio:16/9}
 .lightbox .ar.x{top:18px;right:18px;margin:0}
 @media(max-width:1500px){.fcard{padding:14px 12px;gap:11px}.fcard .tile{width:46px;height:46px}.fcard b{font-size:15px}.fcard small{font-size:12px}}
 @media(max-width:1180px){.fcard{flex-direction:column;align-items:flex-start}.flags{gap:12px}.fcard b{font-size:15px}.fcard small{font-size:12px}
@@ -299,20 +306,14 @@ kbd{display:inline-grid;place-items:center;height:30px;min-width:32px;padding:0 
 @keyframes fly{25%{transform:translate(1px,-2px)}75%{transform:translate(-1px,1px)}}
 @keyframes flame{from{transform:scaleY(.7)}to{transform:scaleY(1.25)}}
 
-/* ---- a mod page opens out of its card and goes back into it */
-:root{--spring:linear(0,.018 2.4%,.074 5.2%,.27 11.6%,.56 20.6%,.70 25.8%,.81 31.4%,.90 37.6%,.957 44.4%,.992 52.4%,1.007 62%,1.006 76%,1)}
-#garland{view-transition-name:garland}.snow{view-transition-name:snow}
-[data-zoom] .main.mod{background:var(--bg)}
-::view-transition-group(*){animation-duration:.5s}
-::view-transition-group(modwin),::view-transition-group(photo){animation-duration:.62s;animation-timing-function:var(--spring);overflow:clip;border-radius:28px;box-shadow:0 30px 90px rgba(0,0,0,.6)}
-::view-transition-old(modwin),::view-transition-new(modwin),::view-transition-old(photo),::view-transition-new(photo){width:100%;height:100%;object-fit:cover;object-position:top;mix-blend-mode:normal}
-::view-transition-old(modwin),::view-transition-old(photo){animation:none}
-::view-transition-new(modwin),::view-transition-new(photo){animation:zoomin .3s ease-out both}
-@keyframes zoomin{from{opacity:0}}
+/* ---- a mod page grows out of its card and goes back into it, see turnPage in app.js */
+.ghost{position:absolute;pointer-events:none;overflow:hidden;will-change:transform,opacity}
+.window{z-index:3;background:var(--bg);border-radius:26px;overflow:hidden;will-change:transform,opacity}
 
 /* ---- New Year: December and January, see NY in app.js */
 #garland{position:absolute;left:232px;right:0;top:0;height:34px;overflow:hidden;pointer-events:none;z-index:4}
-.ny #garland g{animation:blink 2.4s ease-in-out infinite}
+#garland svg{position:absolute;left:0;top:0}
+.ny #garland [class^=b]{will-change:opacity;animation:blink 2.4s ease-in-out infinite}
 .ny #garland .b1{animation-delay:-.5s}.ny #garland .b2{animation-delay:-1s}.ny #garland .b3{animation-delay:-1.5s}.ny #garland .b4{animation-delay:-2s}
 @keyframes blink{50%{opacity:.35}}
 .ny .main{padding-top:44px}

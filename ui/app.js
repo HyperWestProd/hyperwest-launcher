@@ -30,7 +30,10 @@ const tint = (f) => { const [a, b] = C[iconKey(f)]; return `--c1:${a};--c2:${b}`
 const tile = (f, cls = '', size = 40) => `<span class="tile ${cls}" style="${tint(f)}">${I[iconKey(f)]('#fff', size)}</span>`;
 const info = (f) => { const p = PAGES[f.id]; return p ? p[LANG] || p.en : null; }; // our text about the mod, see pages.js
 const famName = (f) => (info(f) ? info(f).name : f.name);
-const shot = (fid, i, small) => `shots/${fid}-${PAGES[fid].shots[i]}${small ? '-s' : ''}.webp`;
+// size: '' full, '-m' for a card in the list (first CARD_SHOTS photos only), '-s' tiny
+const shot = (fid, i, size = '') => `shots/${fid}-${PAGES[fid].shots[i]}${size}.webp`;
+// A photo over its own tiny copy: there is always a picture, even while the full one is being decoded.
+const photo = (fid, i, size) => `<div class="ph" style="background-image:url('${shot(fid, i, '-s')}')"><img src="${shot(fid, i, size)}" alt="" decoding="async"></div>`;
 const plate = (m) => `<span class="mc">${m.module === 'ALL' ? I.any() : m.module === 'MiG-29' ? I.mig() : ''}${esc(m.module === 'ALL' ? m.module_name : m.module)}</span>`;
 const NY = [11, 0].includes(new Date().getMonth()); // New Year look: December and January only
 const spinner = '<span class="spin"></span>';
@@ -226,7 +229,7 @@ const CARD_SHOTS = 6; // photos a card in the list turns over under the mouse
 function familyCard(f) {
   const ms = modsOf(f.id), a = famAction(f), one = ms.length === 1 ? ms[0] : null, t = info(f);
   const ver = one ? (one.status === 'update' ? `${esc(one.installed_version)} → ${esc(one.version)}` : 'v' + esc(one.version)) : '';
-  const cover = t ? `<img src="${shot(f.id, 0)}" alt=""><div class="dots">${PAGES[f.id].shots.slice(0, CARD_SHOTS).map((_, i) => `<i class="${i ? '' : 'on'}"></i>`).join('')}</div>` : `<span class="noimg">${I[iconKey(f)]('#fff', 96)}</span>`;
+  const cover = t ? `${photo(f.id, 0, '-m')}<div class="dots">${PAGES[f.id].shots.slice(0, CARD_SHOTS).map((_, i) => `<i class="${i ? '' : 'on'}"></i>`).join('')}</div>` : `<span class="noimg">${I[iconKey(f)]('#fff', 96)}</span>`;
   return `<div class="card" style="${tint(f)}" data-fam="${esc(f.id)}"><div class="cover">${cover}<div class="mods">${ms.map(plate).join('')}</div></div>
     <div class="in"><div class="top">${tile(f)}<div><button class="nm" data-fam="${esc(f.id)}">${esc(famName(f))}</button><div class="ds">${esc(f.desc)}</div></div></div>
     <div class="bot"><div class="row">${a.st}<span class="ver">${ver}</span></div>${a.btn}</div></div></div>`;
@@ -235,16 +238,19 @@ function familyCard(f) {
 // A string of lights under the title bar.
 function garland() {
   const step = 132, n = Math.ceil(screen.width / step), dip = 15;
-  let wire = 'M0 0', bulbs = '';
+  let wire = 'M0 0';
+  const bulbs = ['', '', '', '', ''];
   for (let i = 0; i < n; i++) {
     const x = i * step;
     wire += `Q${x + step / 2} ${dip * 2} ${x + step} 0`;
     [0.17, 0.39, 0.61, 0.83].forEach((t, j) => { // points on the curve
       const c = (i * 4 + j) % 5;
-      bulbs += `<g class="b${c}" style="color:${BULB_COL[c]}"><circle cx="${(x + step * t).toFixed(1)}" cy="${(4 * dip * t * (1 - t) + 6).toFixed(1)}" r="8" fill="currentColor" opacity=".22"/><circle cx="${(x + step * t).toFixed(1)}" cy="${(4 * dip * t * (1 - t) + 6).toFixed(1)}" r="3.4" fill="currentColor"/></g>`;
+      bulbs[c] += `<circle cx="${(x + step * t).toFixed(1)}" cy="${(4 * dip * t * (1 - t) + 6).toFixed(1)}" r="8" fill="currentColor" opacity=".22"/><circle cx="${(x + step * t).toFixed(1)}" cy="${(4 * dip * t * (1 - t) + 6).toFixed(1)}" r="3.4" fill="currentColor"/>`;
     });
   }
-  return `<svg width="${n * step}" height="34" aria-hidden="true"><path d="${wire}" fill="none" stroke="#2C5A45" stroke-width="2"/>${bulbs}</svg>`;
+  // one picture for the wire and one for every colour: blinking then only fades ready pictures and costs nothing
+  const pic = (cls, body) => `<svg class="${cls}" width="${n * step}" height="34" aria-hidden="true">${body}</svg>`;
+  return pic('', `<path d="${wire}" fill="none" stroke="#2C5A45" stroke-width="2"/>`) + bulbs.map((b, c) => pic('b' + c, `<g style="color:${BULB_COL[c]}">${b}</g>`)).join('');
 }
 
 const flagships = () => Object.keys(PAGES).map(fam).filter(Boolean);
@@ -268,15 +274,13 @@ function pageHome() {
 
 // The picture behind the home screen. It lives outside the page, so drawing the page again does not make it blink.
 function renderBg() {
-  const home = page.name === 'home' && feat;
+  const home = page.name === 'home' && feat, bg = $('bg');
   document.querySelector('.win').classList.toggle('onhome', !!home);
-  if (!home || $('bg').dataset.id === feat) return;
-  $('bg').dataset.id = feat;
-  const n = document.createElement('img');
-  n.alt = ''; n.src = `shots/${feat}-${PAGES[feat].bg}.webp`;
-  n.onload = () => { if ($('bg').dataset.id !== n.dataset.id) return n.remove(); n.classList.add('show'); setTimeout(() => { while ($('bg').firstChild !== n && n.isConnected) $('bg').firstChild.remove(); }, 700); };
-  n.dataset.id = feat;
-  $('bg').append(n);
+  if (!home || bg.dataset.id === feat) return;
+  bg.dataset.id = feat;
+  const src = (size) => `shots/${feat}-${PAGES[feat].bg}${size}.webp`;
+  while (bg.children.length > 1) bg.firstChild.remove();
+  bg.insertAdjacentHTML('beforeend', `<div class="lay"><div class="amb" style="background-image:url('${src('-s')}')"></div><div class="pic169"><img src="${src('')}" alt=""></div></div>`);
 }
 
 function showFeat(ev) {
@@ -288,6 +292,8 @@ function showFeat(ev) {
   renderBg();
 }
 document.addEventListener('pointerover', showFeat);
+// a mod in the menu or on the home screen may be opened next
+document.addEventListener('pointerover', (ev) => { const b = ev.target.closest && ev.target.closest('.mini,.fcard'); if (b && PAGES[b.dataset.fam]) warm(shot(b.dataset.fam, 0)); });
 document.addEventListener('focusin', showFeat);
 
 function pageMods() {
@@ -348,9 +354,9 @@ function pageFamily(fid) {
   const touches = ms.some((m) => m.touches_dcs);
   const kv = (k, v) => `<div class="kv">${esc(k)}<b>${v}</b></div>`;
   const tabs = famTabs(f, ms), tab = Math.min(view.tab, tabs.length - 1);
-  const gallery = p ? `<div class="shot"><button class="full" data-big aria-label="${esc(tr('b_big'))}"><img src="${shot(fid, view.shot)}" alt=""></button>
+  const gallery = p ? `<div class="shot"><button class="full" data-big aria-label="${esc(tr('b_big'))}">${photo(fid, view.shot)}</button>
       <button class="ar l" data-step="-1" aria-label="${esc(tr('b_prev'))}">${I.left('#fff')}</button><button class="ar r" data-step="1" aria-label="${esc(tr('b_next'))}">${I.right('#fff')}</button><span class="cnt">${view.shot + 1} / ${p.shots.length}</span></div>
-    <div class="thumbs">${p.shots.map((_, i) => `<button class="${i === view.shot ? 'on' : ''}" data-shot="${i}" aria-label="${i + 1}"><img src="${shot(fid, i, true)}" alt=""></button>`).join('')}</div>`
+    <div class="thumbs">${p.shots.map((_, i) => `<button class="${i === view.shot ? 'on' : ''}" data-shot="${i}" aria-label="${i + 1}"><img src="${shot(fid, i, '-s')}" alt=""></button>`).join('')}</div>`
     : `<div class="shot noimg">${I[iconKey(f)]('#fff', 150)}</div>`;
   return `<div class="modpage" style="${tint(f)}"><div class="crumb"><a data-back>${I.left('#A3AEBF', 15)}${esc(tr(BACK[view.from]))}</a></div>
     <div class="mhead"><div class="gal">${gallery}</div>
@@ -364,98 +370,140 @@ function pageFamily(fid) {
 }
 
 function renderBig() {
-  return `<div class="lightbox" role="dialog" aria-modal="true" data-bigclose><img src="${shot(page.id, view.shot)}" alt="">
+  return `<div class="lightbox" role="dialog" aria-modal="true" data-bigclose><div class="stage">${photo(page.id, view.shot)}</div>
     <button class="ar l" data-step="-1" aria-label="${esc(tr('b_prev'))}">${I.left('#fff', 24)}</button><button class="ar r" data-step="1" aria-label="${esc(tr('b_next'))}">${I.right('#fff', 24)}</button>
     <button class="ar x" data-bigclose aria-label="${esc(tr('hide'))}">${I.cross('#fff')}</button></div>`;
 }
 
 // ------------------------------------------------------------ motion
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
-const SLIDE = { duration: 420, easing: 'cubic-bezier(.25,.9,.3,1)' };
-const ready = (src) => { const im = new Image(); im.src = src; return im.decode().catch(() => {}); };
+const SLIDE = { duration: 230, easing: 'cubic-bezier(.22,.8,.24,1)', fill: 'both' };
 
-// The new photo pushes the old one out: dir 1 to the left, -1 to the right.
-function slidePhoto(img, oldSrc, dir) {
-  if (calm.matches || !img || img.src === oldSrc) return;
-  const old = img.cloneNode();
-  old.src = oldSrc;
-  old.className = 'gone';
-  img.parentElement.append(old);
-  old.animate([{ transform: 'none' }, { transform: `translateX(${-100 * dir}%)` }], SLIDE).finished.then(() => old.remove(), () => old.remove());
-  img.animate([{ transform: `translateX(${100 * dir}%)` }, { transform: 'none' }], SLIDE);
+// Photos that are likely to be next are decoded in advance; only the last ones are kept.
+const pool = new Map();
+function warm(src) {
+  const im = pool.get(src) || new Image();
+  if (!im.src) { im.src = src; im.decode().catch(() => {}); }
+  pool.delete(src);
+  pool.set(src, im);
+  if (pool.size > 24) pool.delete(pool.keys().next().value);
 }
 
-async function setShot(n, dir) {
+// The new photo pushes the old one out: dir 1 to the left, -1 to the right. A new push finishes the one before it.
+function slide(stage, fid, i, dir, size) {
+  const old = [...stage.querySelectorAll('.ph')], cur = old.pop();
+  old.forEach((x) => x.remove());
+  if (!cur) return;
+  cur.getAnimations().forEach((a) => a.cancel());
+  cur.insertAdjacentHTML('afterend', photo(fid, i, size));
+  const nu = cur.nextElementSibling;
+  if (calm.matches) return cur.remove();
+  cur.animate([{ transform: 'none' }, { transform: `translateX(${-100 * dir}%)` }], SLIDE).finished.then(() => cur.remove(), () => {});
+  nu.animate([{ transform: `translateX(${100 * dir}%)` }, { transform: 'none' }], SLIDE);
+}
+
+function setShot(n, dir) {
   const id = page.id, all = PAGES[id].shots.length;
-  view.shot = (n + all) % all;
-  const want = view.shot;
-  await ready(shot(id, want));
-  if (page.name !== 'family' || page.id !== id || view.shot !== want) return; // the user is already further
-  const was = document.querySelector(view.big ? '.lightbox img' : '.shot img');
-  const src = was ? was.src : '';
-  render();
-  if (src) slidePhoto(document.querySelector(view.big ? '.lightbox img' : '.shot img'), src, dir);
-  [1, -1].forEach((d) => ready(shot(id, (want + d + all) % all)));
+  const i = view.shot = (n + all) % all;
+  document.querySelectorAll('.main:not(.ghost) .shot .full,.lightbox .stage').forEach((x) => slide(x, id, i, dir));
+  document.querySelector('.cnt').textContent = `${i + 1} / ${all}`;
+  document.querySelectorAll('.main:not(.ghost) .thumbs button').forEach((b, k) => b.classList.toggle('on', k === i));
+  showThumb(true);
+  [1, -1, 2].forEach((d) => warm(shot(id, (i + d + all) % all)));
 }
 const stepShot = (d) => setShot(view.shot + d, d);
 
-// One thing grows into another, like an app opening from its icon in iOS. from and to find the two elements.
-function zoom(name, from, to, change) {
-  if (!document.startViewTransition || calm.matches) return change();
-  const a = from();
-  if (!a) return change();
-  document.documentElement.dataset.zoom = name;
-  a.style.viewTransitionName = name;
-  let b = null;
-  const t = document.startViewTransition(() => {
-    a.style.viewTransitionName = '';
-    change();
-    b = to();
-    if (b) b.style.viewTransitionName = name;
-  });
-  t.ready.catch(() => {}); // a newer one has started
-  t.finished.catch(() => {}).then(() => {
-    if (b) b.style.viewTransitionName = '';
-    if (zoom.last === t) delete document.documentElement.dataset.zoom;
-  });
-  zoom.last = t;
+function showThumb(smooth) { // keep the open screenshot in sight
+  const on = document.querySelector('.main:not(.ghost) .thumbs .on');
+  if (!on) return;
+  const t = on.parentElement;
+  t.scrollTo({ left: on.offsetLeft - t.offsetLeft - (t.clientWidth - on.offsetWidth) / 2, behavior: smooth && !calm.matches ? 'smooth' : 'auto' });
 }
 
-// While it moves the browser gives every click to the page itself: finish at once and repeat the click where it was meant.
-document.addEventListener('click', (ev) => {
-  if (ev.target !== document.documentElement || !document.documentElement.dataset.zoom) return;
-  zoom.last.skipTransition();
-  zoom.last.finished.catch(() => {}).then(() => requestAnimationFrame(() => { const el = document.elementFromPoint(ev.clientX, ev.clientY); if (el && el.closest('button,a,.card')) el.closest('button,a,.card').click(); }));
-});
+// A mod page is a window that grows out of its card and shrinks back into it, like an app in iOS.
+// The page that goes away is moved into a "ghost" as it is. Only transform and opacity change, so the graphics card does all
+// the work, and the new page is alive from the first moment: a click in the middle just starts the next move.
+const EASE = 'cubic-bezier(.2,.85,.25,1)';
+let motion = null; // stops the current move
+
+function moveTo(from, box) { // transform that puts box over from
+  const k = Math.max(0.12, from.width / box.width);
+  return `translate(${from.left + from.width / 2 - box.left - box.width / 2}px,${from.top + from.height / 2 - box.top - box.height / 2}px) scale(${k})`;
+}
+
+function turnPage(open, card, change) { // card finds the element the window belongs to
+  if (motion) motion();
+  if (calm.matches) return change();
+  const main = $('main'), body = main.parentElement, box = main.getBoundingClientRect(), zero = body.getBoundingClientRect(), top = main.scrollTop;
+  let at = open ? card().getBoundingClientRect() : null;
+  const ghost = main.cloneNode(false);
+  ghost.removeAttribute('id');
+  ghost.classList.add('ghost');
+  ghost.inert = true;
+  Object.assign(ghost.style, { left: box.left - zero.left + 'px', top: box.top - zero.top + 'px', width: box.width + 'px', height: box.height + 'px' });
+  ghost.append(...main.childNodes);
+  body.append(ghost);
+  ghost.scrollTop = top;
+  change();
+  if (!open) at = card().getBoundingClientRect();
+  const win = open ? main : ghost, back = open ? ghost : main;
+  win.classList.add('window');
+  const small = { transform: moveTo(at, box), opacity: 0 }, full = { transform: 'none', opacity: 1 };
+  const moves = [
+    win.animate(open ? [small, { opacity: 1, offset: 0.35 }, full] : [full, { opacity: 1, offset: 0.5 }, small], { duration: open ? 300 : 260, easing: EASE, fill: 'both' }),
+    back.animate(open ? [full, { transform: 'scale(.97)', opacity: 0 }] : [{ transform: 'scale(.97)', opacity: 0 }, full], { duration: 200, easing: 'ease-out', fill: 'both' }),
+  ];
+  const stop = motion = () => {
+    if (motion === stop) motion = null;
+    ghost.remove();
+    win.classList.remove('window');
+    moves.forEach((m) => m.cancel());
+  };
+  moves[0].finished.then(() => { if (motion === stop) stop(); }, () => {});
+}
 
 const inSight = (el) => { const q = el && el.getBoundingClientRect(); return q && q.width && q.bottom > 60 && q.top < innerHeight ? el : null; };
 const cardOf = (id) => { // the card of a mod on this screen, or its line in the menu
   const q = `[data-fam="${CSS.escape(id)}"]`;
-  const el = document.querySelector(`.card${q},.fcard${q}`);
+  const el = $('main').querySelector(`.card${q},.fcard${q}`);
   if (el) el.scrollIntoView({ block: 'nearest' });
   return inSight(el) || document.querySelector(`.mini${q}`);
 };
 
 function openMod(id, el) {
-  if (page.name === 'family' && page.id === id) { openMod.want = id; return; }
+  if (page.name === 'family' && page.id === id) return;
   const from = page.name === 'family' ? view.from : BACK[page.name] ? page.name : 'mods';
-  openMod.want = id; // another click may come before this page is on the screen
-  const src = el.closest('.card,.fcard,.mini') || cardOf(id);
-  const change = () => { if (openMod.want !== id) return; page = { name: 'family', id }; view = { tab: 0, shot: 0, big: false, from }; if (!(wiz && wiz.first)) wiz = null; render(); };
-  const go = () => zoom('modwin', () => (src && src.isConnected ? src : cardOf(id)), () => $('main'), change);
-  if (PAGES[id]) Promise.race([ready(shot(id, 0)), new Promise((r) => setTimeout(r, 200))]).then(() => { if (openMod.want === id) go(); }); else go();
+  turnPage(true, () => el.closest('.card,.fcard,.mini') || cardOf(id), () => {
+    page = { name: 'family', id };
+    view = { tab: 0, shot: 0, big: false, from };
+    if (!(wiz && wiz.first)) wiz = null;
+    render();
+  });
+  if (PAGES[id]) [1, -1].forEach((d) => warm(shot(id, (d + PAGES[id].shots.length) % PAGES[id].shots.length)));
 }
 
 function closeMod() {
-  openMod.want = null;
   const id = page.id;
   if (view.from === 'home' && PAGES[id]) feat = id;
-  zoom('modwin', () => $('main'), () => cardOf(id), () => { page = { name: view.from }; render(); });
+  turnPage(false, () => cardOf(id), () => { page = { name: view.from }; render(); });
 }
 
+// The photo grows from its place on the page to the whole window and goes back there.
 function setBig(on) {
-  const small = () => document.querySelector('.shot img'), big = () => document.querySelector('.lightbox img');
-  zoom('photo', on ? small : big, on ? big : small, () => { view.big = on; render(); });
+  const small = document.querySelector('.main:not(.ghost) .shot');
+  view.big = on;
+  if (on) render();
+  const box = document.querySelector('.lightbox');
+  if (!box) return;
+  if (calm.matches) { if (!on) box.remove(); return; }
+  const stage = box.querySelector('.stage');
+  stage.getAnimations().forEach((a) => a.cancel());
+  const place = [{ transform: moveTo(small.getBoundingClientRect(), stage.getBoundingClientRect()) }, { transform: 'none' }];
+  const opt = { duration: 240, easing: EASE, fill: 'both' };
+  if (!on) { place.reverse(); box.style.pointerEvents = 'none'; }
+  stage.animate(place, opt);
+  const fade = box.animate(on ? [{ opacity: 0 }, { opacity: 1, offset: 0.4 }, { opacity: 1 }] : [{ opacity: 1 }, { opacity: 1, offset: 0.55 }, { opacity: 0 }], opt);
+  if (!on) fade.finished.then(() => box.remove(), () => {});
 }
 
 document.addEventListener('click', (ev) => {
@@ -479,32 +527,31 @@ document.addEventListener('keydown', (ev) => {
 // A card in the list turns its photos over while the mouse is on it.
 let flip = null; // { card, i, timer }
 function flipTo(card, i, dir) {
-  const src = shot(card.dataset.fam, i);
-  return ready(src).then(() => {
-    const img = card.querySelector('.cover img:not(.gone)');
-    if (!card.isConnected || !img) return;
-    const old = img.src;
-    img.src = src;
-    slidePhoto(img, old, dir);
-    card.querySelectorAll('.dots i').forEach((x, n) => x.classList.toggle('on', n === i));
-  });
+  slide(card.querySelector('.cover'), card.dataset.fam, i, dir, '-m');
+  card.querySelectorAll('.dots i').forEach((x, n) => x.classList.toggle('on', n === i));
 }
 function flipStop() {
   if (!flip) return;
   const { card, i, timer } = flip;
-  clearTimeout(timer);
+  clearInterval(timer);
   flip = null;
-  if (i) flipTo(card, 0, -1);
+  if (i && card.isConnected) flipTo(card, 0, -1);
 }
 document.addEventListener('pointerover', (ev) => {
-  const card = ev.target.closest && ev.target.closest('.card');
+  const card = ev.target.closest && ev.target.closest('.main:not(.ghost) .card');
   if (flip && flip.card === card) return;
   flipStop();
   if (!card || calm.matches || !PAGES[card.dataset.fam]) return;
+  const id = card.dataset.fam, n = Math.min(CARD_SHOTS, PAGES[id].shots.length);
+  warm(shot(id, 0)); // the page may be opened next
+  warm(shot(id, 1, '-m'));
   const f = flip = { card, i: 0 };
-  const n = Math.min(CARD_SHOTS, PAGES[card.dataset.fam].shots.length);
-  const next = () => { f.timer = setTimeout(async () => { if (flip !== f || !card.isConnected) return; f.i = (f.i + 1) % n; await flipTo(card, f.i, 1); if (flip === f) next(); }, f.i ? 1500 : 800); };
-  next();
+  f.timer = setInterval(() => {
+    if (!card.isConnected || !card.closest('#main')) { clearInterval(f.timer); if (flip === f) flip = null; return; }
+    f.i = (f.i + 1) % n;
+    flipTo(card, f.i, 1);
+    warm(shot(id, (f.i + 1) % n, '-m'));
+  }, 1300);
 });
 document.documentElement.addEventListener('pointerleave', flipStop);
 
@@ -694,12 +741,7 @@ function render() {
   $('main').classList.toggle('mod', p === 'family');
   if (!same) $('main').scrollTop = 0;
   if (top) document.querySelector('.guide').scrollTop = top;
-  const on = document.querySelector('.thumbs .on');
-  if (on) { // keep the open screenshot in sight
-    const t = on.parentElement;
-    t.scrollLeft = left;
-    t.scrollTo({ left: on.offsetLeft - t.offsetLeft - (t.clientWidth - on.offsetWidth) / 2, behavior: same ? 'smooth' : 'auto' });
-  }
+  if (p === 'family') { const t = document.querySelector('.thumbs'); if (t && same) t.scrollLeft = left; showThumb(false); }
   renderBg();
   document.querySelectorAll('.wiz,.clask,.lightbox').forEach((x) => x.remove());
   if (gate) document.querySelector('.win').insertAdjacentHTML('beforeend', renderGate());
@@ -735,7 +777,7 @@ document.addEventListener('click', async (ev) => {
   if (el.hasAttribute('data-lupdate')) return updateLauncher();
   if (el.hasAttribute('data-wnext')) { wiz.step++; return render(); }
   if (el.hasAttribute('data-wback')) { wiz.step--; return render(); }
-  if (d.go) { openMod.want = null; page = { name: d.go }; if (!(wiz && wiz.first)) wiz = null; if (d.go === 'cleanup') { if (cl) { cl.ask = false; cl.done = null; } clLoad(); } return render(); }
+  if (d.go) { if (motion) motion(); page = { name: d.go }; if (!(wiz && wiz.first)) wiz = null; if (d.go === 'cleanup') { if (cl) { cl.ask = false; cl.done = null; } clLoad(); } return render(); }
   if (d.fam) return openMod(d.fam, el);
   if (d.open) return call('open_path', { path: d.open }).catch((e) => toast(String(e), true));
   if (d.browse) {
@@ -774,7 +816,7 @@ function renderGate() {
   const g = gate;
   const steps = g.video ? `<button type="button" class="btn p gvid" data-gvideo>${esc(tr('pw_video'))}</button>
     <ol class="gsteps"><li>${esc(tr('pw_s1'))}</li><li>${esc(tr('pw_s2'))}</li><li>${esc(tr('pw_s3'))}</li></ol>` : '';
-  return `<div class="wiz"><form class="wbox gate" id="gateForm">
+  return `<div class="wiz photo"><form class="wbox gate" id="gateForm"><img class="glogo" src="logo.png" alt="">
     <h1>${esc(tr(g.changed ? 'pw_new_t' : 'pw_t'))}</h1>
     <div class="d">${esc(tr(g.video ? (g.changed ? 'pw_new_d' : 'pw_d') : 'pw_sub'))}</div>
     ${steps}
@@ -834,6 +876,7 @@ if (NY) $('garland').innerHTML = garland();
   }
   render();
   if (!wiz) checkUpdates(false);
+  setTimeout(() => flagships().forEach((f) => warm(`shots/${f.id}-${PAGES[f.id].bg}.webp`)), 400); // backgrounds of the home screen
   checkLauncher().then(() => { if (!busy) render(); });
   setInterval(() => { checkUpdates(false); checkLauncher().then(() => { if (!busy) render(); }); }, 30 * 60 * 1000);
 })();
