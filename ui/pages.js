@@ -1,9 +1,9 @@
 // What the pages of our main mods show: screenshots, description, tips and keys. Files: shots/<family>-<n>.webp, small ones end with -s.
-// Order of the keys = order of the mods on the home screen. shots[0] is the cover.
+// Order of the keys = order of the mods on the home screen. shots[0] is the cover, bg is the picture behind the home screen.
 const FC = { ru: 'Не подходит, нужен полный модуль МиГ-29А', uk: 'Не підходить, потрібен повний модуль МіГ-29А', en: 'Not supported, the full MiG-29A module is needed' };
 const PAGES = {
   lights: {
-    shots: [2, 1, 4, 10, 7, 8, 9, 3, 5, 6, 11, 12], fc: true,
+    bg: 4, shots: [13, 4, 2, 1, 10, 7, 8, 9, 3, 5, 6, 11, 12], fc: true,
     ru: { name: 'Гирлянда', hero: 'Новогодняя гирлянда', lead: '254 огня на крыльях, килях, спине и вокруг кабины.',
       about: ['Одна кнопка, и МиГ-29 летит в новогодних огнях. Выключил, и на самолёте ничего не видно.', 'Подсветка кабины теперь видна и снаружи, она следует за твоими ручками яркости.'],
       list: [['254 лампочки', 'по всему самолёту'], ['Три режима', 'быстро, медленно, без движения'], ['Друзья', 'с этим модом видят твои огни'], ['Вдали', 'лампочек меньше, чтобы беречь FPS']],
@@ -24,7 +24,7 @@ const PAGES = {
       keys: [['RShift+G', 'Lights on or off'], ['RCtrl+RShift+G', 'Speed: fast, slow, still'], ['RAlt+RShift+G', 'Cockpit light outside: by the knobs, always, off']] },
   },
   ipad: {
-    bg: 14, shots: [13, 3, 14, 9, 5, 10, 4, 6, 7, 8, 11, 12, 15, 16, 17, 18, 19, 20, 2, 1], fc: true,
+    bg: 17, shots: [9, 13, 17, 3, 23, 14, 5, 10, 4, 6, 7, 8, 11, 12, 15, 16, 18, 19, 20, 24, 21, 22, 25, 2, 1], fc: true,
     ru: { name: 'iPad', hero: 'iPad в кабине', lead: 'Карта, топливо, аэродромы и частоты прямо перед глазами. Не закрывает приборы и ИЛС.',
       about: ['Нажимаешь мышью, как пальцем, или своими кнопками. Маршрут, самолёты и зоны ПВО видны поверх спутниковой карты.', 'Чужие самолёты в сетевой игре видны, только если сервер разрешает экспорт объектов.'],
       list: [['HSD', 'карта, маршрут, самолёты, зоны ПВО'], ['FUEL', 'остаток, расход, время и дальность'], ['APT', 'поиск аэродрома, полосы, частоты'], ['COM', '20 каналов Р-862'], ['HUD', 'яркость и режим ИЛС'], ['GAME', 'шашки против бота']],
@@ -45,7 +45,7 @@ const PAGES = {
       keys: [['iPad: power ON/OFF', 'Turn on or off'], ['iPad: zoom in / zoom out', 'Map scale'], ['iPad: next page', 'Next page'], ['iPad: next waypoint', 'Next waypoint'], ['iPad: map mode', 'HDG UP, HDG CTR, NORTH UP'], ['iPad: HUD mode cycle', 'HUD: day, night, grid']] },
   },
   map: {
-    bg: 3, shots: [1, 2, 3, 6, 5, 4, 11, 12, 7, 8, 9, 10, 13, 14], fc: false,
+    bg: 1, shots: [1, 2, 3, 6, 5, 4, 11, 12, 7, 8, 9, 10, 13, 14], fc: false,
     ru: { name: 'LiteMap', hero: 'LiteMap вместо F10', lead: 'Лёгкая карта для любого самолёта и вертолёта, на мониторе и в VR.',
       about: ['Та же карта DCS, что в F10, но с понятными значками, зонами ПВО, линейкой, своими метками и поиском. Открывается поверх игры.', 'Два вида: рельеф по высотам и спутник.'],
       list: [['Обстановка', 'союзники, подписи, зоны ПВО'], ['Линейка', 'дальность, истинный и магнитный курс'], ['Метки', 'по координатам, с цветом и названием'], ['Частоты', 'клик по аэродрому или FARP'], ['Поиск', 'город, аэродром, FARP']],
@@ -66,7 +66,7 @@ const PAGES = {
       keys: [['Ctrl+Shift+M', 'Open or hide the map, always works'], ['Alt+Click', 'Coordinates window'], ['Wheel', 'Scale'], ['Middle button', 'Ruler: hold and drag'], ['Right button', 'Remove a mark or the ruler']] },
   },
   nvg: {
-    shots: [5, 2, 7, 6, 3, 4, 1, 10, 8, 9], fc: true,
+    bg: 2, shots: [6, 2, 11, 5, 7, 3, 4, 1, 10, 8, 9], fc: true,
     ru: { name: 'Очки ПНВ', hero: 'Очки ночного видения', lead: 'Лётчик надевает тёмные очки, и включается ночное видение.',
       about: ['Лётчик левой рукой надевает золотые тёмные очки, картинка становится ночной, а линзы снаружи светятся голубым. Снимает очки, и ПНВ выключается.', 'Это не реализм, так задумано.'],
       list: [['Голубая картинка', 'с мелким зерном вместо зелёной'], ['Яркость', 'меняется на ходу'], ['Друзья', 'с этим модом видят очки и свет линз'], ['Гирлянда', 'работает вместе с очками']],
@@ -85,5 +85,17 @@ const PAGES = {
       tips: ['The night vision colour changes for every aircraft in DCS, not only the MiG-29.', 'Friends need version 0.12 or newer, otherwise they see you without glasses.', 'Using the Lights mod? Update it to 0.4 or newer.', 'While the hand puts the glasses on, the pilot looks straight ahead from outside. Your cockpit view does not change.'],
       keysNote: 'You can change them in the game: Options, Controls, MiG-29A Fulcrum, category “MiG-29A NVG”.',
       keys: [['RShift+N', 'Glasses on or off'], ['RShift+=', 'Brighter, hold'], ['RShift+−', 'Darker, hold']] },
+  },
+  drone: {
+    bg: 5, shots: [5, 7, 6, 8, 1, 2, 3, 4], fc: false,
+    ru: { name: 'Дроны', hero: 'Shahed-238', lead: 'Дрон под управлением ИИ для твоих миссий. Летит сам, горит и падает по-настоящему.',
+      about: ['Поставь дрон в редакторе миссий, и он сам полетит по маршруту. Скрипты не нужны.', '3D-модель сделал TPG (TheProperGrip). Спасибо ему!'],
+      list: [['Где работает', 'любая миссия и любая карта'], ['Повреждения', 'горит, теряет части и падает'], ['Скорость', 'от 300 до 600 км/ч'], ['Сеть', 'одна версия мода у всех игроков и сервера']] },
+    uk: { name: 'Дрони', hero: 'Shahed-238', lead: 'Дрон під керуванням ШІ для твоїх місій. Летить сам, горить і падає по-справжньому.',
+      about: ['Постав дрон у редакторі місій, і він сам полетить маршрутом. Скрипти не потрібні.', '3D-модель зробив TPG (TheProperGrip). Дякуємо йому!'],
+      list: [['Де працює', 'будь-яка місія та будь-яка карта'], ['Пошкодження', 'горить, втрачає частини й падає'], ['Швидкість', 'від 300 до 600 км/год'], ['Мережа', 'однакова версія мода у всіх гравців і сервера']] },
+    en: { name: 'Drones', hero: 'Shahed-238', lead: 'An AI drone for your own missions. It flies by itself, burns and falls for real.',
+      about: ['Place the drone in the mission editor and it follows the route by itself. No scripts needed.', 'The 3D model is by TPG (TheProperGrip). Thank you!'],
+      list: [['Works in', 'any mission on any map'], ['Damage', 'burns, loses parts and falls'], ['Speed', '300 to 600 km/h'], ['Multiplayer', 'every player and the server need the same version']] },
   },
 };

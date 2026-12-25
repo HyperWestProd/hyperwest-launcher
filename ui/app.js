@@ -11,7 +11,7 @@ let luBusy = null;        // null or download percent
 let gate = null;          // access code screen: { changed, video, val, bad, wait }
 let cl = null;            // DCS cleanup page: { info, on, days, ask, run, done }
 let feat = null;          // home screen: the mod shown on the background
-let view = { tab: 0, shot: 0, big: false }; // mod page: open tab, screenshot, full window
+let view = { tab: 0, shot: 0, big: false, from: 'mods' }; // mod page: open tab, screenshot, full window, where to go back
 let wiz = null;            // first-run setup: { step, s: settings, chk: path check }
 
 async function call(cmd, args) {
@@ -221,10 +221,12 @@ function famAction(f, size = 's') {
   return { st: pill(s.ms[0] ? s.ms[0].status : 'no_download'), btn: open, open: true };
 }
 
+const CARD_SHOTS = 6; // photos a card in the list turns over under the mouse
+
 function familyCard(f) {
   const ms = modsOf(f.id), a = famAction(f), one = ms.length === 1 ? ms[0] : null, t = info(f);
   const ver = one ? (one.status === 'update' ? `${esc(one.installed_version)} → ${esc(one.version)}` : 'v' + esc(one.version)) : '';
-  const cover = t ? `<img src="${shot(f.id, 0)}" alt="" decoding="async">` : `<span class="noimg">${I[iconKey(f)]('#fff', 96)}</span>`;
+  const cover = t ? `<img src="${shot(f.id, 0)}" alt=""><div class="dots">${PAGES[f.id].shots.slice(0, CARD_SHOTS).map((_, i) => `<i class="${i ? '' : 'on'}"></i>`).join('')}</div>` : `<span class="noimg">${I[iconKey(f)]('#fff', 96)}</span>`;
   return `<div class="card" style="${tint(f)}" data-fam="${esc(f.id)}"><div class="cover">${cover}<div class="mods">${ms.map(plate).join('')}</div></div>
     <div class="in"><div class="top">${tile(f)}<div><button class="nm" data-fam="${esc(f.id)}">${esc(famName(f))}</button><div class="ds">${esc(f.desc)}</div></div></div>
     <div class="bot"><div class="row">${a.st}<span class="ver">${ver}</span></div>${a.btn}</div></div></div>`;
@@ -271,7 +273,7 @@ function renderBg() {
   if (!home || $('bg').dataset.id === feat) return;
   $('bg').dataset.id = feat;
   const n = document.createElement('img');
-  n.alt = ''; n.src = PAGES[feat].bg ? `shots/${feat}-${PAGES[feat].bg}.webp` : shot(feat, 0);
+  n.alt = ''; n.src = `shots/${feat}-${PAGES[feat].bg}.webp`;
   n.onload = () => { if ($('bg').dataset.id !== n.dataset.id) return n.remove(); n.classList.add('show'); setTimeout(() => { while ($('bg').firstChild !== n && n.isConnected) $('bg').firstChild.remove(); }, 700); };
   n.dataset.id = feat;
   $('bg').append(n);
@@ -327,8 +329,8 @@ function famTabs(f, ms) {
   const guide = ms.map((m) => guideText(m, ms.length > 1)).join('');
   const about = t ? `<div class="two"><div>${t.about.map((x) => `<p>${esc(x)}</p>`).join('')}</div><ul>${t.list.map(([a, b]) => `<li><b>${esc(a)}:</b> ${esc(b)}</li>`).join('')}</ul></div>` : '';
   out.push(['tab_about', about + guide || `<p>${esc(f.desc)}</p>`]);
-  if (t) {
-    out.push(['tab_tips', `<ul class="tips">${t.tips.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>`]);
+  if (t && t.tips) out.push(['tab_tips', `<ul class="tips">${t.tips.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>`]);
+  if (t && t.keys) {
     const keys = (k) => (k.startsWith('iPad:') ? `<b>${esc(k)}</b>` : k.split('+').map((x) => `<kbd>${esc(x)}</kbd>`).join('<i>+</i>'));
     out.push(['tab_keys', `<p>${esc(t.keysNote)}</p><div class="keys">${t.keys.map(([k, d]) => `<div><span>${keys(k)}</span><span>${esc(d)}</span></div>`).join('')}</div>`]);
   }
@@ -336,6 +338,8 @@ function famTabs(f, ms) {
   if (news) out.push(['tab_new', news]);
   return out;
 }
+
+const BACK = { home: 'home', mods: 'all_mods', mymods: 'mymods', updates: 'updates' };
 
 function pageFamily(fid) {
   const f = fam(fid);
@@ -348,7 +352,7 @@ function pageFamily(fid) {
       <button class="ar l" data-step="-1" aria-label="${esc(tr('b_prev'))}">${I.left('#fff')}</button><button class="ar r" data-step="1" aria-label="${esc(tr('b_next'))}">${I.right('#fff')}</button><span class="cnt">${view.shot + 1} / ${p.shots.length}</span></div>
     <div class="thumbs">${p.shots.map((_, i) => `<button class="${i === view.shot ? 'on' : ''}" data-shot="${i}" aria-label="${i + 1}"><img src="${shot(fid, i, true)}" alt=""></button>`).join('')}</div>`
     : `<div class="shot noimg">${I[iconKey(f)]('#fff', 150)}</div>`;
-  return `<div class="modpage" style="${tint(f)}"><div class="crumb"><a data-go="mods">${I.left('#A3AEBF', 15)}${esc(tr('all_mods'))}</a></div>
+  return `<div class="modpage" style="${tint(f)}"><div class="crumb"><a data-back>${I.left('#A3AEBF', 15)}${esc(tr(BACK[view.from]))}</a></div>
     <div class="mhead"><div class="gal">${gallery}</div>
       <aside><div class="ttl">${tile(f, 'big', 50)}<h1>${esc(famName(f))}</h1></div><p class="lead">${esc(info(f) ? info(f).lead : f.desc)}</p>
         ${ms.map((m) => modRow(m, 'side')).join('')}
@@ -365,27 +369,145 @@ function renderBig() {
     <button class="ar x" data-bigclose aria-label="${esc(tr('hide'))}">${I.cross('#fff')}</button></div>`;
 }
 
-function stepShot(d) {
-  const n = PAGES[page.id].shots.length;
-  view.shot = (view.shot + d + n) % n;
+// ------------------------------------------------------------ motion
+const calm = matchMedia('(prefers-reduced-motion: reduce)');
+const SLIDE = { duration: 420, easing: 'cubic-bezier(.25,.9,.3,1)' };
+const ready = (src) => { const im = new Image(); im.src = src; return im.decode().catch(() => {}); };
+
+// The new photo pushes the old one out: dir 1 to the left, -1 to the right.
+function slidePhoto(img, oldSrc, dir) {
+  if (calm.matches || !img || img.src === oldSrc) return;
+  const old = img.cloneNode();
+  old.src = oldSrc;
+  old.className = 'gone';
+  img.parentElement.append(old);
+  old.animate([{ transform: 'none' }, { transform: `translateX(${-100 * dir}%)` }], SLIDE).finished.then(() => old.remove(), () => old.remove());
+  img.animate([{ transform: `translateX(${100 * dir}%)` }, { transform: 'none' }], SLIDE);
+}
+
+async function setShot(n, dir) {
+  const id = page.id, all = PAGES[id].shots.length;
+  view.shot = (n + all) % all;
+  const want = view.shot;
+  await ready(shot(id, want));
+  if (page.name !== 'family' || page.id !== id || view.shot !== want) return; // the user is already further
+  const was = document.querySelector(view.big ? '.lightbox img' : '.shot img');
+  const src = was ? was.src : '';
   render();
+  if (src) slidePhoto(document.querySelector(view.big ? '.lightbox img' : '.shot img'), src, dir);
+  [1, -1].forEach((d) => ready(shot(id, (want + d + all) % all)));
+}
+const stepShot = (d) => setShot(view.shot + d, d);
+
+// One thing grows into another, like an app opening from its icon in iOS. from and to find the two elements.
+function zoom(name, from, to, change) {
+  if (!document.startViewTransition || calm.matches) return change();
+  const a = from();
+  if (!a) return change();
+  document.documentElement.dataset.zoom = name;
+  a.style.viewTransitionName = name;
+  let b = null;
+  const t = document.startViewTransition(() => {
+    a.style.viewTransitionName = '';
+    change();
+    b = to();
+    if (b) b.style.viewTransitionName = name;
+  });
+  t.ready.catch(() => {}); // a newer one has started
+  t.finished.catch(() => {}).then(() => {
+    if (b) b.style.viewTransitionName = '';
+    if (zoom.last === t) delete document.documentElement.dataset.zoom;
+  });
+  zoom.last = t;
+}
+
+// While it moves the browser gives every click to the page itself: finish at once and repeat the click where it was meant.
+document.addEventListener('click', (ev) => {
+  if (ev.target !== document.documentElement || !document.documentElement.dataset.zoom) return;
+  zoom.last.skipTransition();
+  zoom.last.finished.catch(() => {}).then(() => requestAnimationFrame(() => { const el = document.elementFromPoint(ev.clientX, ev.clientY); if (el && el.closest('button,a,.card')) el.closest('button,a,.card').click(); }));
+});
+
+const inSight = (el) => { const q = el && el.getBoundingClientRect(); return q && q.width && q.bottom > 60 && q.top < innerHeight ? el : null; };
+const cardOf = (id) => { // the card of a mod on this screen, or its line in the menu
+  const q = `[data-fam="${CSS.escape(id)}"]`;
+  const el = document.querySelector(`.card${q},.fcard${q}`);
+  if (el) el.scrollIntoView({ block: 'nearest' });
+  return inSight(el) || document.querySelector(`.mini${q}`);
+};
+
+function openMod(id, el) {
+  if (page.name === 'family' && page.id === id) { openMod.want = id; return; }
+  const from = page.name === 'family' ? view.from : BACK[page.name] ? page.name : 'mods';
+  openMod.want = id; // another click may come before this page is on the screen
+  const src = el.closest('.card,.fcard,.mini') || cardOf(id);
+  const change = () => { if (openMod.want !== id) return; page = { name: 'family', id }; view = { tab: 0, shot: 0, big: false, from }; if (!(wiz && wiz.first)) wiz = null; render(); };
+  const go = () => zoom('modwin', () => (src && src.isConnected ? src : cardOf(id)), () => $('main'), change);
+  if (PAGES[id]) Promise.race([ready(shot(id, 0)), new Promise((r) => setTimeout(r, 200))]).then(() => { if (openMod.want === id) go(); }); else go();
+}
+
+function closeMod() {
+  openMod.want = null;
+  const id = page.id;
+  if (view.from === 'home' && PAGES[id]) feat = id;
+  zoom('modwin', () => $('main'), () => cardOf(id), () => { page = { name: view.from }; render(); });
+}
+
+function setBig(on) {
+  const small = () => document.querySelector('.shot img'), big = () => document.querySelector('.lightbox img');
+  zoom('photo', on ? small : big, on ? big : small, () => { view.big = on; render(); });
 }
 
 document.addEventListener('click', (ev) => {
-  const el = page.name === 'family' && ev.target.closest('[data-tab],[data-shot],[data-step],[data-big],[data-bigclose]');
+  const el = page.name === 'family' && ev.target.closest('[data-tab],[data-shot],[data-step],[data-big],[data-bigclose],[data-back]');
   if (!el) return;
   const d = el.dataset;
   if (d.tab) { view.tab = Number(d.tab); render(); document.querySelector('.guide').scrollTop = 0; }
-  else if (d.shot) { view.shot = Number(d.shot); render(); }
+  else if (d.shot) { const n = Number(d.shot); if (n !== view.shot) setShot(n, n > view.shot ? 1 : -1); }
   else if (d.step) stepShot(Number(d.step));
-  else { view.big = 'big' in d; render(); }
+  else if ('back' in d) closeMod();
+  else setBig('big' in d);
 });
 document.addEventListener('keydown', (ev) => {
-  if (page.name !== 'family' || !PAGES[page.id] || ev.target.closest('input,select')) return;
-  if (ev.key === 'Escape' && view.big) { view.big = false; render(); }
+  if (page.name !== 'family' || gate || ev.target.closest('input,select')) return;
+  if (ev.key === 'Escape') return view.big ? setBig(false) : closeMod();
+  if (!PAGES[page.id]) return;
   if (ev.key === 'ArrowLeft') stepShot(-1);
   if (ev.key === 'ArrowRight') stepShot(1);
 });
+
+// A card in the list turns its photos over while the mouse is on it.
+let flip = null; // { card, i, timer }
+function flipTo(card, i, dir) {
+  const src = shot(card.dataset.fam, i);
+  return ready(src).then(() => {
+    const img = card.querySelector('.cover img:not(.gone)');
+    if (!card.isConnected || !img) return;
+    const old = img.src;
+    img.src = src;
+    slidePhoto(img, old, dir);
+    card.querySelectorAll('.dots i').forEach((x, n) => x.classList.toggle('on', n === i));
+  });
+}
+function flipStop() {
+  if (!flip) return;
+  const { card, i, timer } = flip;
+  clearTimeout(timer);
+  flip = null;
+  if (i) flipTo(card, 0, -1);
+}
+document.addEventListener('pointerover', (ev) => {
+  const card = ev.target.closest && ev.target.closest('.card');
+  if (flip && flip.card === card) return;
+  flipStop();
+  if (!card || calm.matches || !PAGES[card.dataset.fam]) return;
+  const f = flip = { card, i: 0 };
+  const n = Math.min(CARD_SHOTS, PAGES[card.dataset.fam].shots.length);
+  const next = () => { f.timer = setTimeout(async () => { if (flip !== f || !card.isConnected) return; f.i = (f.i + 1) % n; await flipTo(card, f.i, 1); if (flip === f) next(); }, f.i ? 1500 : 800); };
+  next();
+});
+document.documentElement.addEventListener('pointerleave', flipStop);
+
 document.addEventListener('wheel', (ev) => { const t = ev.target.closest('.thumbs'); if (t) t.scrollLeft += ev.deltaY; }, { passive: true });
 
 function pageMyMods() {
@@ -569,12 +691,14 @@ function render() {
   render.at = at;
   $('main').innerHTML = p === 'family' ? pageFamily(page.id) : p === 'settings' ? pageSettings() : p === 'mods' ? pageMods() : p === 'mymods' ? pageMyMods() : p === 'updates' ? pageUpdates() : p === 'cleanup' ? pageCleanup() : pageHome();
   $('main').classList.toggle('fit', p === 'family' || p === 'home');
+  $('main').classList.toggle('mod', p === 'family');
   if (!same) $('main').scrollTop = 0;
   if (top) document.querySelector('.guide').scrollTop = top;
   const on = document.querySelector('.thumbs .on');
   if (on) { // keep the open screenshot in sight
-    const t = on.parentElement, x = on.offsetLeft - t.offsetLeft;
-    t.scrollLeft = x < left ? x : Math.max(left, x + on.offsetWidth - t.clientWidth);
+    const t = on.parentElement;
+    t.scrollLeft = left;
+    t.scrollTo({ left: on.offsetLeft - t.offsetLeft - (t.clientWidth - on.offsetWidth) / 2, behavior: same ? 'smooth' : 'auto' });
   }
   renderBg();
   document.querySelectorAll('.wiz,.clask,.lightbox').forEach((x) => x.remove());
@@ -611,8 +735,8 @@ document.addEventListener('click', async (ev) => {
   if (el.hasAttribute('data-lupdate')) return updateLauncher();
   if (el.hasAttribute('data-wnext')) { wiz.step++; return render(); }
   if (el.hasAttribute('data-wback')) { wiz.step--; return render(); }
-  if (d.go) { page = { name: d.go }; if (!(wiz && wiz.first)) wiz = null; if (d.go === 'cleanup') { if (cl) { cl.ask = false; cl.done = null; } clLoad(); } return render(); }
-  if (d.fam) { page = { name: 'family', id: d.fam }; view = { tab: 0, shot: 0, big: false }; if (!(wiz && wiz.first)) wiz = null; return render(); }
+  if (d.go) { openMod.want = null; page = { name: d.go }; if (!(wiz && wiz.first)) wiz = null; if (d.go === 'cleanup') { if (cl) { cl.ask = false; cl.done = null; } clLoad(); } return render(); }
+  if (d.fam) return openMod(d.fam, el);
   if (d.open) return call('open_path', { path: d.open }).catch((e) => toast(String(e), true));
   if (d.browse) {
     if (!T || !T.dialog) return;
