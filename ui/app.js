@@ -31,6 +31,7 @@ const tint = (f) => { const [a, b] = C[iconKey(f)]; return `--c1:${a};--c2:${b}`
 const tile = (f, cls = '', size = 40) => `<span class="tile ${cls}" style="${tint(f)}">${I[iconKey(f)]('#fff', size)}</span>`;
 const info = (f) => { const p = PAGES[f.id]; return p ? p[LANG] || p.en : null; }; // our text about the mod, see pages.js
 const famName = (f) => (info(f) ? info(f).name : f.name);
+const shortName = (f) => (info(f) && info(f).short) || famName(f); // where the aircraft is written next to it
 // size: '' full, '-m' for a card in the list (first CARD_SHOTS photos only), '-s' tiny
 const shot = (fid, i, size = '') => `shots/${fid}-${PAGES[fid].shots[i]}${size}.webp`;
 // A photo over its own tiny copy: there is always a picture, even while the full one is being decoded.
@@ -249,7 +250,7 @@ function familyCard(f) {
   const ms = modsOf(f.id), a = famAction(f), one = ms.length === 1 ? ms[0] : null, t = info(f);
   const ver = one ? (one.status === 'update' ? `${esc(one.installed_version)} → ${esc(one.version)}` : 'v' + esc(one.version)) : '';
   const cover = t ? `${photo(f.id, 0, '-m')}<div class="dots">${PAGES[f.id].shots.slice(0, CARD_SHOTS).map((_, i) => `<i class="${i ? '' : 'on'}"></i>`).join('')}</div>` : `<span class="noimg">${I[iconKey(f)]('#fff', 96)}${isAlpha(f.id) ? alphaTag('l') : ''}</span>`;
-  return `<div class="card" style="${tint(f)}" data-fam="${esc(f.id)}"><div class="cover">${cover}<div class="mods">${ms.map(plate).join('')}</div></div>
+  return `<div class="card" style="${tint(f)}" data-fam="${esc(f.id)}"><div class="cover">${cover}<div class="mods">${ms.map(plate).join('')}${t && isAlpha(f.id) ? alphaTag('m') : ''}</div></div>
     <div class="in"><div class="top">${tile(f)}<div><button class="nm" data-fam="${esc(f.id)}">${esc(famName(f))}</button><div class="ds">${esc(f.desc)}</div></div></div>
     <div class="bot"><div class="row">${a.st}<span class="ver">${ver}</span></div>${a.btn}</div></div></div>`;
 }
@@ -276,7 +277,7 @@ const flagships = () => Object.keys(PAGES).map(fam).filter(Boolean);
 
 function heroText() {
   const f = fam(feat), a = famAction(f, 'l');
-  return `<div class="mods">${modsOf(f.id).map(plate).join('')}${a.st}</div><h1>${esc(info(f).hero)}</h1><p>${esc(info(f).lead)}</p>
+  return `<div class="mods">${modsOf(f.id).map(plate).join('')}${isAlpha(f.id) ? alphaTag('m') : ''}${a.st}</div><h1>${esc(info(f).hero)}</h1><p>${esc(info(f).lead)}</p>
     <div class="row">${a.open ? '' : a.btn}<button class="btn l glass" data-fam="${esc(f.id)}">${esc(tr('b_more'))}</button></div>`;
 }
 
@@ -288,7 +289,7 @@ function pageHome() {
   const head = `<div class="hello"><b>${esc(tr(NY ? 'hello_ny' : 'hello'))}</b><span>${esc(tr('avail', avail))} · ${esc(tr('installed_n', inst))}</span></div>${launcherBanner()}${patchBanner()}`;
   if (!feat) return `${head}<div class="grid">${ov.families.map(familyCard).join('')}</div>`;
   return `${head}<div class="hero" id="hero">${heroText()}</div>
-    <div class="flags">${fl.map((f) => `<button class="fcard ${f.id === feat ? 'on' : ''}" style="${tint(f)}" data-fam="${esc(f.id)}" data-feat="${esc(f.id)}">${tile(f)}<span class="ft"><b>${esc(famName(f))}</b><small>${esc(modsOf(f.id).map((m) => (m.module === 'ALL' ? m.module_name : m.module)).join(', '))}</small></span></button>`).join('')}</div>`;
+    <div class="flags${fl.length > 5 ? ' many' : ''}">${fl.map((f) => `<button class="fcard ${f.id === feat ? 'on' : ''}" style="${tint(f)}" data-fam="${esc(f.id)}" data-feat="${esc(f.id)}">${tile(f)}<span class="ft"><b>${esc(shortName(f))}</b><small>${esc(modsOf(f.id).map((m) => (m.module === 'ALL' ? m.module_name : m.module)).join(', '))}</small></span></button>`).join('')}</div>`;
 }
 
 // The picture behind the home screen. It lives outside the page, so drawing the page again does not make it blink.

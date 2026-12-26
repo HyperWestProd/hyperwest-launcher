@@ -207,6 +207,7 @@ button:focus-visible,.guide:focus-visible{outline:2px solid #fff;outline-offset:
 .noimg{display:grid;place-items:center;width:100%;height:100%;background:linear-gradient(145deg,color-mix(in srgb,var(--c1) 62%,var(--card)),color-mix(in srgb,var(--c2) 34%,var(--card)))}
 .noimg{align-content:center;gap:16px}.shot.noimg{gap:28px}
 .alpha{display:inline-flex;align-items:center;height:24px;padding:0 10px;border-radius:999px;background:#E11D2E;color:#fff;font-size:11.5px;font-weight:800;letter-spacing:.06em;white-space:nowrap}
+.alpha.m{height:30px;padding:0 13px;font-size:12.5px}
 .alpha.l{height:36px;padding:0 20px;font-size:16px}.alpha.xl{height:56px;padding:0 32px;font-size:26px}
 .mc:not(:has(svg)){padding-left:12px}
 @media(max-height:760px){.shot.noimg{gap:14px}.shot.noimg svg{height:96px;width:auto}.alpha.xl{height:42px;padding:0 24px;font-size:19px}}
@@ -279,6 +280,9 @@ kbd{display:inline-grid;place-items:center;height:30px;min-width:32px;padding:0 
 .stage{position:relative;overflow:hidden;width:min(100vw,177.78vh);aspect-ratio:16/9}
 .lightbox .ar.x{top:18px;right:18px;margin:0}
 @media(max-width:1500px){.fcard{padding:14px 12px;gap:11px}.fcard .tile{width:46px;height:46px}.fcard b{font-size:15px}.fcard small{font-size:12px}}
+/* six and more mods on the home screen: the name stands under the icon */
+@media(max-width:1900px){.many{gap:12px}.many .fcard{flex-direction:column;align-items:flex-start;gap:10px;padding:14px 12px;border-radius:22px}.many .fcard .tile{width:42px;height:42px}
+ .many .fcard .ft{max-width:100%}.many .fcard b{font-size:15px}.many .fcard small{font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}}
 @media(max-width:1180px){.fcard{flex-direction:column;align-items:flex-start}.flags{gap:12px}.fcard b{font-size:15px}.fcard small{font-size:12px}
 .main{padding-left:28px;padding-right:28px}.clbar{margin-left:-28px;margin-right:-28px;padding-left:28px;padding-right:28px}}
 
@@ -344,3 +348,4 @@ kbd{display:inline-grid;place-items:center;height:30px;min-width:32px;padding:0 
 .ny .fcard::before{content:"";position:absolute;left:24px;right:24px;top:-5px;height:15px;pointer-events:none;
  border-radius:9px 9px 0 0;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='96' height='15'%3E%3Cpath d='M0 4Q24 0 48 3T96 4V9C92 9 91 14 86 14S80 9 74 9S68 12 63 12S56 8 50 8S44 15 38 15S31 9 25 9S19 12 14 12S6 9 0 9Z' fill='%23F1F6FF'/%3E%3C/svg%3E") repeat-x;filter:drop-shadow(0 2px 3px rgba(0,0,0,.35))}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+@media(max-width:1180px){.many{gap:8px}.many .fcard{padding:12px 6px 12px 8px}.many .fcard b{font-size:13.5px}.many .fcard small{font-size:11px}}
