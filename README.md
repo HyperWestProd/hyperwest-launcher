@@ -24,6 +24,10 @@ The launcher updates itself (blue “Update launcher” banner).
   everything back if something fails. `shared` lists big folders used by several mods: they are kept until the last of these mods is removed.
   `src-tauri/known.json` holds `guard`, `shared` and the common family for mods published before these fields existed.
   **A new mod with its own installer must list in `guard` everything its installer changes**, otherwise a failure cannot be taken back.
+- Mods that depend on each other (`mod.json`): `needs` `{id, min, ok}` — not installed without that mod (JDAM-ER needs the iPad); publish such a mod
+  with `"enabled": false, "enabled_with_needs": true`, so launchers older than 0.3.28 keep it locked. `before` — while that mod is there, this one is neither
+  installed nor removed (Lights 0.4 cannot find its lights under Night Shades). `web` — a program to open outside the game (iPad browser setup),
+  `runner.purge_args` — removes the player's own data too. UI: `ui/needs.js`.
 - `cleanup.rs` — the “DCS cleanup” page: DCS shaders, NVIDIA DXCache, AMD DxCache, D3DSCache, DCS temp files, old logs, auto-recorded
   tracks (these go to the Recycle Bin). It only touches a fixed list of folders and never follows links.
 - Pull requests are tested on Windows (`test.yml`), nothing is published from them.

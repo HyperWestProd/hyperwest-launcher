@@ -57,6 +57,7 @@ function planeRow(m) {
 }
 
 function planesHtml(f) {
+  if (allOf(f.id)[0].needs) return chainHtml(allOf(f.id)[0]);
   const ms = allOf(f.id), mine = ms.filter(HAVE), rest = ms.filter((m) => !HAVE(m)), free = mine.filter(CAN), sel = free.filter((m) => pick.has(m.id));
   const redo = sel.filter(REDO).length, nw = sel.length - redo, size = sel.reduce((a, m) => a + mbOf(m), 0);
   const label = busy ? tr('pl_busy') : !sel.length ? tr(free.length ? 'pl_tick' : 'pl_all_in')
@@ -64,7 +65,7 @@ function planesHtml(f) {
   const done = result && !busy ? `<div class="pres ${result.bad ? 'ko' : ''}">${result.bad ? crossIcon : tickIcon}<span>${esc(result.text)}</span></div>` : '';
   const hint = busy ? tr('pl_rest') : sel.length ? (size ? tr('pl_size', mbText(size)) : '') : result ? '' : free.length ? tr('pl_hint') : '';
   return `<div class="ph2"><span>${esc(tr('pl_where'))}</span>${free.length > 1 && !busy ? `<button data-pickall>${esc(tr(sel.length === free.length ? 'pl_none' : 'pl_all'))}</button>` : ''}</div>
-    <div class="plist">${mine.map(planeRow).join('')}${rest.length ? `${mine.length ? `<div class="psep">${esc(tr('pl_later'))}</div>` : ''}${rest.map(planeRow).join('')}` : ''}</div>
+    <div class="plist">${mine.map(planeRow).join('')}${rest.length ? `${mine.length ? `<div class="psep">${esc(tr('pl_later'))}</div>` : ''}${rest.map(planeRow).join('')}` : ''}</div>${page.name === 'family' ? webButton(curMod()) : ''}
     <div class="pfoot">${done}<button class="btn p" data-apply ${busy || !sel.length ? 'disabled' : ''}>${busy ? spinner : sel.length ? I.dl('#1C0B00') : ''}${esc(label)}</button>${hint ? `<small>${esc(hint)}</small>` : ''}</div>`;
 }
 
@@ -200,15 +201,17 @@ function onStage(id, s) { if (prog && prog[id] !== undefined) { prog[id] = s; dr
 // One aircraft after another. A failure of one is taken back by the Rust side and does not stop the others.
 async function runPlanes(ids, action) {
   if (busy || !ids.length) return;
+  if (action === 'install') ids = withNeeds(ids);
   busy = 'planes'; result = null;
   prog = Object.fromEntries(ids.map((id) => [id, 'wait']));
   const good = [], bad = [];
   let key = false;
   drawList();
   for (const id of ids) {
-    const name = planeName(byId(id));
+    const name = new Set(ids.map((x) => byId(x).family)).size > 1 ? shortName(fam(byId(id).family)) : byId(id).needs ? famName(fam(byId(id).family)) : planeName(byId(id));
+    if (action === 'install' && !needOk(byId(id))) { prog[id] = 'fail'; continue; } // what it needs was not installed
     try {
-      const o = await call('run_action', { modId: id, action });
+      const o = await call('run_action', { modId: id, action, purge: action === 'uninstall' && purge });
       ov = o; prog[id] = 'ok'; good.push(name); pick.delete(id);
     } catch (e) {
       if (String(e) === KEY_REQUIRED) { key = true; break; }
@@ -225,12 +228,13 @@ async function runPlanes(ids, action) {
 }
 
 function renderRemove() {
-  const ms = ask.map(byId), f = fam(ms[0].family), names = planeNames(ms), many = ms[0].module !== 'ALL';
+  const ms = ask.map(byId), f = fam(ms[0].family), names = planeNames(ms), tied = tiedTo(ask).map(byId), web = ms.some((m) => m.can_purge), many = ms[0].module !== 'ALL';
   const others = allOf(f.id).filter((x) => !ask.includes(x.id) && isInst(x));
   const li = (a, c) => a.map((x) => `<li>${c}<span>${esc(x)}</span></li>`).join('');
   return `<div class="clask"><div class="wbox rm" role="dialog" aria-modal="true"><h2>${esc(many ? tr('rm_t', famName(f), names) : tr('rm_t1', famName(f)))}</h2>
-    <div class="rmc"><div><b>${esc(tr('rm_out'))}</b><ul>${li([many ? tr('rm_mod', names) : ms[0].title, ...(ms[0].touches_dcs ? [tr('rm_lines')] : [])], minusIcon)}</ul></div>
-    <div><b>${esc(tr('rm_in'))}</b><ul class="keep">${li([...(others.length ? [tr('rm_other', famName(f), planeNames(others))] : []), ...(ms[0].touches_dcs ? [tr('rm_copies')] : []), tr('rm_rest')], tickIcon)}</ul></div></div>
+    <div class="rmc"><div><b>${esc(tr('rm_out'))}</b><ul>${li([many ? tr('rm_mod', names) : ms[0].title, ...(ms[0].touches_dcs ? [tr('rm_lines')] : []), ...tied.map((x) => tr('rm_tied', famName(fam(x.family)))), ...(web && purge ? [tr('rm_webdata')] : [])], minusIcon)}</ul></div>
+    <div><b>${esc(tr('rm_in'))}</b><ul class="keep">${li([...(others.length ? [tr('rm_other', famName(f), planeNames(others))] : []), ...(web && !purge ? [tr('rm_webdata')] : []), ...(ms[0].touches_dcs && !purge ? [tr('rm_copies')] : []), tr('rm_rest')], tickIcon)}</ul></div></div>
+    ${web ? `<label class="purge"><input type="checkbox" data-purge ${purge ? 'checked' : ''}><span><b>${esc(tr('rm_purge'))}</b><small>${esc(tr('rm_purge_d'))}</small></span></label>` : ''}
     <div class="wnav"><span class="sp"></span><button class="btn" data-rmno>${esc(tr('cl_cancel'))}</button><button class="btn rmy" data-rmyes>${esc(tr('b_remove'))}</button></div></div></div>`;
 }
 
@@ -248,11 +252,11 @@ document.addEventListener('click', (ev) => {
   if ('pickall' in d) { result = null; const c = cands(listId()), all = c.every((m) => pick.has(m.id)); c.forEach((m) => (all ? pick.delete(m.id) : pick.add(m.id))); return drawList(); }
   if ('apply' in d) return runPlanes(picked(listId()).map((m) => m.id), 'install');
   if (d.again) return runPlanes([d.again], 'install');
-  if (d.ask) { ask = [d.ask]; return render(); }
-  if ('askmany' in d) { ask = picked(openG).map((m) => m.id); return render(); }
+  if (d.ask) { purge = false; ask = [d.ask]; return render(); }
+  if ('askmany' in d) { purge = false; ask = picked(openG).map((m) => m.id); return render(); }
   if ('rmyes' in d) {
-    const ids = ask; ask = null;
+    const own = ask, ids = [...tiedTo(ask), ...ask]; ask = null; // first the mods that cannot live without it
     render();
-    return $('main').querySelector('.gbody') && ids.every((id) => byId(id).family === listId()) ? runPlanes(ids, 'uninstall') : act(ids, 'uninstall');
+    return $('main').querySelector('.gbody') && own.every((id) => byId(id).family === listId()) ? runPlanes(ids, 'uninstall') : act(ids, 'uninstall');
   }
 });

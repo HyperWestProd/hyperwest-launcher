@@ -10,7 +10,7 @@ mod safe;
 mod state;
 mod updater;
 
-use catalog::{pick, Catalog, Check, Mod, Runner};
+use catalog::{pick, Catalog, Check, Link, Mod, Runner};
 use i18n::t;
 use serde::Serialize;
 use sha2::{Digest, Sha256};
@@ -104,6 +104,42 @@ fn check_passes_in(ctx: &Ctx, m: &Mod, c: &Check, dir: &Path) -> bool {
     true
 }
 
+/// Does this mod work now (all its checks pass)?
+fn works(ctx: &Ctx, m: &Mod) -> bool {
+    !m.detect.ok.is_empty() && m.detect.ok.iter().all(|c| check_passes(ctx, m, c))
+}
+
+/// The mod `l` points to works, its files pass the checks of `l`, and the version (when it is known) is not older than `l.min`.
+fn link_holds(ctx: &Ctx, cat: &Catalog, st: &state::State, l: &Link) -> bool {
+    let Some(o) = cat.mods.iter().find(|m| m.id == l.id) else { return false };
+    let ver = st.installed.get(&o.id).map(|r| r.version.as_str()).unwrap_or("");
+    works(ctx, o) && l.ok.iter().all(|c| check_passes(ctx, o, c)) && (ver.is_empty() || catalog::not_older(ver, &l.min))
+}
+
+fn title_of(cat: &Catalog, id: &str) -> String {
+    cat.mods.iter().find(|m| m.id == id).map(|m| pick(&m.title_i18n, &m.title)).unwrap_or_default()
+}
+
+/// The installer in this package can also remove the player's own data. An older one would stop at an unknown parameter.
+fn can_purge(m: &Mod, dir: &Path) -> bool {
+    match &m.runner {
+        Runner::Ps1 { script, purge_args, .. } if !purge_args.is_empty() => std::fs::read(dir.join(script))
+            .map(|b| {
+                let text = String::from_utf8_lossy(&b).to_lowercase();
+                purge_args.iter().all(|a| text.contains(&format!("[switch]${}", a.trim_start_matches('-').to_lowercase())))
+            })
+            .unwrap_or(false),
+        _ => false,
+    }
+}
+
+#[derive(Serialize, Clone)]
+struct NeedView {
+    id: String,
+    min: String,
+    ok: bool,
+}
+
 #[derive(Serialize, Clone)]
 struct ModView {
     id: String,
@@ -127,6 +163,12 @@ struct ModView {
     guide: String,
     author: String,
     download_size: u64,
+    /// the mod it works with only
+    needs: Option<NeedView>,
+    /// it has a program to open outside the game, and the program is there
+    web: bool,
+    web_ready: bool,
+    can_purge: bool,
 }
 
 fn mod_view(ctx: &Ctx, cat: &Catalog, st: &state::State, m: &Mod) -> ModView {
@@ -136,7 +178,7 @@ fn mod_view(ctx: &Ctx, cat: &Catalog, st: &state::State, m: &Mod) -> ModView {
         _ => true,
     };
     let rec = st.installed.get(&m.id);
-    let ok = !m.detect.ok.is_empty() && m.detect.ok.iter().all(|c| check_passes(ctx, m, c));
+    let ok = works(ctx, m);
     let present = m.detect.present.iter().any(|p| ctx.resolve(p, m).exists());
     let pkg = ctx.mod_dir(m);
     let newer = rec.map(|r| !r.version.is_empty() && r.version != m.version).unwrap_or(false);
@@ -173,6 +215,10 @@ fn mod_view(ctx: &Ctx, cat: &Catalog, st: &state::State, m: &Mod) -> ModView {
         guide: pick(&m.guide_i18n, m.guide.as_deref().unwrap_or("")),
         author: m.author.clone().unwrap_or_default(),
         download_size: m.download.as_ref().map(|d| d.size).unwrap_or(0),
+        needs: m.needs.as_ref().map(|l| NeedView { id: l.id.clone(), min: l.min.clone(), ok: link_holds(ctx, cat, st, l) }),
+        web: m.web.is_some(),
+        web_ready: m.web.as_ref().is_some_and(|p| ctx.resolve(p, m).is_file()),
+        can_purge: can_purge(m, &pkg),
     }
 }
 
@@ -415,11 +461,14 @@ fn run_copy(app: &AppHandle, ctx: &Ctx, m: &Mod, dir: &Path, install: bool, for_
     Ok(())
 }
 
-fn run_runner(app: &AppHandle, ctx: &Ctx, m: &Mod, dir: &Path, install: bool, for_update: bool) -> Result<(), String> {
+fn run_runner(app: &AppHandle, ctx: &Ctx, m: &Mod, dir: &Path, install: bool, for_update: bool, purge: bool) -> Result<(), String> {
     match &m.runner {
-        Runner::Ps1 { script, install_args, uninstall_args, dcs_arg, sg_arg } => {
-            let args = if install { install_args } else { uninstall_args };
-            run_ps1(app, ctx, m, dir, script, args, dcs_arg, sg_arg)
+        Runner::Ps1 { script, install_args, uninstall_args, purge_args, dcs_arg, sg_arg } => {
+            let mut args = if install { install_args.clone() } else { uninstall_args.clone() };
+            if purge && !install && can_purge(m, dir) {
+                args.extend(purge_args.iter().cloned());
+            }
+            run_ps1(app, ctx, m, dir, script, &args, dcs_arg, sg_arg)
         }
         Runner::Copy { .. } => run_copy(app, ctx, m, dir, install, for_update),
     }
@@ -443,7 +492,7 @@ fn get_package(app: &AppHandle, m: &Mod) -> Result<PathBuf, String> {
     Ok(dir)
 }
 
-fn do_action(app: &AppHandle, m: &Mod, install: bool) -> Result<(), String> {
+fn do_action(app: &AppHandle, m: &Mod, install: bool, purge: bool) -> Result<(), String> {
     let s = state::load_settings();
     let ctx = ctx_from(&s);
     if !m.enabled {
@@ -459,6 +508,14 @@ fn do_action(app: &AppHandle, m: &Mod, install: bool) -> Result<(), String> {
         return Err(t("bad_catalog", &[bad]));
     }
     let title = pick(&m.title_i18n, &m.title);
+    let cat = catalog::load();
+    let now = state::load_state();
+    if let Some(l) = m.needs.as_ref().filter(|l| install && !link_holds(&ctx, &cat, &now, l)) {
+        return Err(t("needs_first", &[&title_of(&cat, &l.id), &l.min]));
+    }
+    if let Some(l) = m.before.as_ref().filter(|l| link_holds(&ctx, &cat, &now, l)) {
+        return Err(t("take_off_first", &[&title_of(&cat, &l.id)]));
+    }
     let rec = state::load_state().installed.get(&m.id).cloned();
     let old_dir = rec.as_ref().map(|r| net::package_dir(&m.id, &r.version)).filter(|d| net::is_ready(d));
     log(app, &m.id, &if install { t("hdr_install", &[&title, &m.version]) } else { t("hdr_remove", &[&title]) });
@@ -469,7 +526,6 @@ fn do_action(app: &AppHandle, m: &Mod, install: bool) -> Result<(), String> {
     };
 
     stage(app, m, "copy");
-    let cat = catalog::load();
     let shared: Vec<PathBuf> = m.shared.iter().map(|p| ctx.resolve(p, m)).collect();
     shared.iter().for_each(|p| safe::unhold(p));
     let paths: Vec<PathBuf> = m.guarded().iter().map(|p| ctx.resolve(p, m)).collect();
@@ -485,16 +541,16 @@ fn do_action(app: &AppHandle, m: &Mod, install: bool) -> Result<(), String> {
                 if r.version != m.version {
                     let _hold = safe::Hold::new(shared.clone());
                     log(app, &m.id, &t("old_off", &[&r.version]));
-                    if let Err(e) = run_runner(app, &ctx, m, od, false, true) {
+                    if let Err(e) = run_runner(app, &ctx, m, od, false, true, false) {
                         log(app, &m.id, &t("old_off_fail", &[&e]));
                     }
                 }
             }
-            run_runner(app, &ctx, m, &dir, true, false)?;
+            run_runner(app, &ctx, m, &dir, true, false, false)?;
         } else {
             let needed = m.shared.iter().zip(&shared).filter(|(p, _)| used_by_others(&ctx, &cat, m, p)).map(|(_, p)| p.clone()).collect();
             let _hold = safe::Hold::new(needed);
-            run_runner(app, &ctx, m, &dir, false, false)?;
+            run_runner(app, &ctx, m, &dir, false, false, purge)?;
         }
         stage(app, m, "check");
         if install && !m.detect.ok.iter().all(|c| check_passes_in(&ctx, m, c, &dir)) {
@@ -502,7 +558,7 @@ fn do_action(app: &AppHandle, m: &Mod, install: bool) -> Result<(), String> {
         }
         let now = working_mods(&ctx, &cat, &m.id);
         match healthy.iter().find(|id| !now.contains(id)) {
-            Some(id) => Err(t("hurts_other", &[&cat.mods.iter().find(|x| x.id == *id).map(|x| pick(&x.title_i18n, &x.title)).unwrap_or_default()])),
+            Some(id) => Err(t("hurts_other", &[&title_of(&cat, id)])),
             None => Ok(()),
         }
     })();
@@ -552,8 +608,7 @@ fn stage(app: &AppHandle, m: &Mod, name: &str) {
 
 /// Ids of the other mods that work now. A change that breaks one of them is taken back.
 fn working_mods(ctx: &Ctx, cat: &Catalog, except: &str) -> Vec<String> {
-    let works = |m: &&Mod| m.id != except && !m.detect.ok.is_empty() && m.detect.ok.iter().all(|c| check_passes(ctx, m, c));
-    cat.mods.iter().filter(works).map(|m| m.id.clone()).collect()
+    cat.mods.iter().filter(|m| m.id != except && works(ctx, m)).map(|m| m.id.clone()).collect()
 }
 
 /// Is another installed mod using the same shared folder?
@@ -667,12 +722,12 @@ async fn check_updates(app: AppHandle) -> Overview {
 }
 
 #[tauri::command]
-async fn run_action(app: AppHandle, mod_id: String, action: String) -> Result<Overview, String> {
+async fn run_action(app: AppHandle, mod_id: String, action: String, purge: Option<bool>) -> Result<Overview, String> {
     let a2 = app.clone();
     tauri::async_runtime::spawn_blocking(move || {
         let cat = catalog::load();
         let m = cat.mods.iter().find(|m| m.id == mod_id).ok_or_else(|| t("unknown_mod", &[]))?.clone();
-        with_busy(&a2, || do_action(&a2, &m, action != "uninstall"))
+        with_busy(&a2, || do_action(&a2, &m, action != "uninstall", purge.unwrap_or(false)))
     })
     .await
     .map_err(|e| e.to_string())??;
@@ -686,18 +741,24 @@ async fn reinstall_all(app: AppHandle) -> Result<Overview, String> {
         with_busy(&a2, || {
             let ov = build_overview(&a2);
             let cat = catalog::load();
-            let todo: Vec<Mod> = cat
+            let ctx = ctx_from(&state::load_settings());
+            let st = state::load_state();
+            let mut todo: Vec<Mod> = cat
                 .mods
                 .iter()
                 .filter(|m| ov.mods.iter().any(|v| v.id == m.id && matches!(v.status.as_str(), "installed" | "broken" | "update")))
+                // it works and sits under another mod: nothing to do
+                .filter(|m| !(works(&ctx, m) && m.before.as_ref().is_some_and(|l| link_holds(&ctx, &cat, &st, l))))
                 .cloned()
                 .collect();
+            // order: mods that must go first, then the rest, then mods that need another one
+            todo.sort_by_key(|m| (m.needs.is_some(), m.before.is_none()));
             if todo.is_empty() {
                 return Err(t("no_installed", &[]));
             }
             let mut failed: Vec<String> = Vec::new();
             for m in &todo {
-                if let Err(e) = do_action(&a2, m, true) {
+                if let Err(e) = do_action(&a2, m, true, false) {
                     if e == net::KEY_REQUIRED {
                         return Err(e);
                     }
@@ -754,6 +815,29 @@ fn open_path(path: String) -> Result<(), String> {
     env::hidden(Command::new("explorer.exe").arg(path)).spawn().map(|_| ()).map_err(|e| e.to_string())
 }
 
+/// Opens the program of a mod that works outside the game (setup of the iPad browser).
+#[tauri::command(async)]
+fn open_browser(mod_id: String) -> Result<(), String> {
+    let s = state::load_settings();
+    let ctx = ctx_from(&s);
+    let cat = catalog::load();
+    let m = cat.mods.iter().find(|m| m.id == mod_id).ok_or_else(|| t("unknown_mod", &[]))?;
+    let web = m.web.as_deref().unwrap_or_default();
+    if !web.starts_with("DCS:") || !safe::path_ok(web) || !web.to_lowercase().ends_with(".exe") {
+        return Err(t("bad_catalog", &[web]));
+    }
+    let exe = ctx.resolve(web, m);
+    if !exe.is_file() {
+        return Err(t("no_web", &[&title_of(&cat, &m.id)]));
+    }
+    let mut cmd = Command::new(&exe);
+    // it finds the usual Saved Games folder by itself
+    if ctx.sg != env::find_saved_games() {
+        cmd.args(["--setup", "--data"]).arg(ctx.sg.join("MiG29Tablet\\web"));
+    }
+    cmd.current_dir(exe.parent().unwrap_or(&exe)).spawn().map(|_| ()).map_err(|e| e.to_string())
+}
+
 fn main() {
     updater::cleanup_old();
     tauri::Builder::default()
@@ -775,9 +859,69 @@ fn main() {
             cleanup_info,
             cleanup_run,
             open_path,
+            open_browser,
             updater::launcher_update_info,
             updater::launcher_update_apply
         ])
         .run(tauri::generate_context!())
         .expect("error while running the launcher");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const IPAD: &str = "DCS:Mods\\aircraft\\MiG-29-Fulcrum\\Cockpit\\Scripts\\";
+
+    fn a_mod(id: &str, version: &str, ok: Vec<Check>) -> Mod {
+        let mut m = catalog::builtin().mods.into_iter().find(|m| m.id == "mig29-tablet").unwrap();
+        (m.id, m.version, m.detect.ok) = (id.into(), version.into(), ok);
+        m
+    }
+    fn has(file: &str, contains: &str) -> Check {
+        Check { file: format!("{IPAD}{file}"), contains: Some(contains.into()), sha256_from: None, sha256_keys: vec![] }
+    }
+
+    #[test]
+    fn jdam_goes_only_with_a_new_ipad() {
+        let root = std::env::temp_dir().join(format!("hw-needs-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let ctx = Ctx { dcs: root.join("dcs"), sg: root.join("sg") };
+        let mut cat = catalog::builtin();
+        cat.mods = vec![a_mod("mig29-tablet", "7.5", vec![has("devices.lua", "-- MiG29Tablet BEGIN")])];
+        let l = Link { id: "mig29-tablet".into(), min: "6.8".into(), ok: vec![has("bombs.lua", "{MIG29_JDAM_ER}")] };
+        let put = |f: &str, t: &str| {
+            let p = ctx.resolve(&format!("{IPAD}{f}"), &cat.mods[0]);
+            std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+            std::fs::write(p, t).unwrap();
+        };
+        let mut st = state::State::default();
+        assert!(!link_holds(&ctx, &cat, &st, &l), "no iPad");
+        put("devices.lua", "-- MiG29Tablet BEGIN");
+        assert!(!link_holds(&ctx, &cat, &st, &l), "an old iPad put in by hand: its version is not known, it has no bombs.lua");
+        put("bombs.lua", "{MIG29_JDAM_ER}");
+        assert!(link_holds(&ctx, &cat, &st, &l), "a new iPad put in by hand");
+        for (v, yes) in [("6.0.2", false), ("7.5", true)] {
+            st.installed.insert("mig29-tablet".into(), state::Installed { version: v.into(), dcs_version: String::new(), at: state::now() });
+            assert_eq!(link_holds(&ctx, &cat, &st, &l), yes, "{v}");
+        }
+        put("devices.lua", "a DCS update took it off");
+        assert!(!link_holds(&ctx, &cat, &st, &l));
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn purge_is_offered_only_by_an_installer_that_knows_it() {
+        let d = std::env::temp_dir().join(format!("hw-purge-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        let mut m = a_mod("x", "1", vec![]);
+        if let Runner::Ps1 { script, purge_args, .. } = &mut m.runner {
+            (*script, *purge_args) = ("i.ps1".into(), vec!["-Purge".into()]);
+        }
+        std::fs::write(d.join("i.ps1"), "param([switch]$Uninstall)").unwrap();
+        assert!(!can_purge(&m, &d));
+        std::fs::write(d.join("i.ps1"), "param(\n    [switch]$Purge,\n)").unwrap();
+        assert!(can_purge(&m, &d));
+        let _ = std::fs::remove_dir_all(&d);
+    }
 }
