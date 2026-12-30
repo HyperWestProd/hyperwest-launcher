@@ -18,6 +18,9 @@ ureq = { version = "2", default-features = false, features = ["native-tls", "gzi
 native-tls = "0.2"
 zip = { version = "2", default-features = false, features = ["deflate"] }
 
+[dev-dependencies]
+tauri = { version = "2", features = ["test"] }
+
 [target.'cfg(windows)'.dependencies]
 winreg = "0.55"
 trash = { version = "5", default-features = false, features = ["coinit_apartmentthreaded"] }

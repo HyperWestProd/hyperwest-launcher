@@ -13,7 +13,7 @@ let cl = null;            // DCS cleanup page: { info, on, days, ask, run, done 
 let feat = null;          // home screen: the mod shown on the background
 let view = { tab: 0, shot: 0, big: false, from: 'mods' }; // mod page: open tab, screenshot, full window, where to go back
 let boot = null;           // first run: what the launcher is doing before the first screen (text key), or { err }
-let wiz = null;            // first-run setup: { step, s: settings, chk: path check }
+let wiz = null;            // folders being chosen, first run or settings: { first, s: settings, chk: their check }, see paths.js
 
 async function call(cmd, args) {
   if (T) return T.core.invoke(cmd, args);
@@ -69,7 +69,7 @@ function toast(text, bad) {
 
 // ------------------------------------------------------------ actions
 async function act(ids, action) {
-  if (busy) return;
+  if (busy || (action === 'install' && pathsStop())) return;
   if (action === 'install') ids = withNeeds(ids);
   busy = ids.length > 1 ? 'all' : ids[0];
   openLog();
@@ -98,7 +98,7 @@ async function keyThenRefresh() {
 }
 
 async function reinstallAll() {
-  if (busy) return;
+  if (busy || pathsStop()) return;
   busy = 'all';
   openLog();
   render();
@@ -166,6 +166,7 @@ if (T) {
     l.textContent = lines.join('\n');
     l.scrollTop = l.scrollHeight;
   });
+  T.event.listen('moving', (e) => onMoving(e.payload));
   T.event.listen('launcher_progress', (e) => { luBusy = e.payload; render(); });
 }
 
@@ -296,7 +297,7 @@ function pageHome() {
   const inst = ov.mods.filter(isInst).length;
   const fl = flagships();
   if (!fl.some((f) => f.id === feat)) feat = fl.length ? fl[0].id : null;
-  const head = `<div class="hello"><b>${esc(tr(NY ? 'hello_ny' : 'hello'))}</b><span>${esc(tr('avail', avail))} · ${esc(tr('installed_n', inst))}</span></div>${launcherBanner()}${patchBanner()}`;
+  const head = `<div class="hello"><b>${esc(tr(NY ? 'hello_ny' : 'hello'))}</b><span>${esc(tr('avail', avail))} · ${esc(tr('installed_n', inst))}</span></div>${launcherBanner()}${pathBanner() || patchBanner()}`;
   if (!feat) return `${head}<div class="grid">${ov.families.map(familyCard).join('')}</div>`;
   return `${head}<div class="hero" id="hero">${heroText()}</div>
     <div class="flags${fl.length > 5 ? ' many' : ''}">${fl.map((f) => `<button class="fcard ${f.id === feat ? 'on' : ''}" style="${tint(f)}" data-fam="${esc(f.id)}" data-feat="${esc(f.id)}">${tile(f)}<span class="ft"><b>${esc(shortName(f))}</b><small>${esc(whereShort(f.id))}</small></span></button>`).join('')}</div>`;
@@ -763,13 +764,6 @@ document.addEventListener('click', (ev) => {
   }
 });
 
-// path fields (setup and settings)
-function pathField(key, label, val, ok, okText, badText) {
-  return `<div class="field"><label>${esc(label)}</label>
-    <div class="in"><input id="f_${key}" data-path="${key}" value="${esc(val)}" spellcheck="false"><button class="btn" data-browse="${key}">${esc(tr('b_browse'))}</button></div>
-    <div class="hint ${ok ? 'ok' : 'bad'}">${esc(ok ? okText : badText)}</div></div>`;
-}
-
 // Download numbers in small print at the end of the settings. No numbers (offline, old server): no line.
 let stats = null;
 async function loadStats() {
@@ -785,13 +779,9 @@ function statsLine() {
 }
 
 function pageSettings() {
-  const s = wiz ? wiz.s : ov.settings, c = wiz ? wiz.chk : null;
   return `<h1>${esc(tr('set_t'))}</h1><div class="sub">${esc(tr('set_sub'))}</div>
     <div class="form">
-      ${pathField('mods_base', tr('f_mods'), s.mods_base, c ? c.mods_ok : true, tr('f_mods_hint', c ? c.mods_dir : ov.mods_dir), tr('f_mods_bad'))}
-      ${pathField('saved_games', tr('f_sg'), s.saved_games, c ? c.sg_ok : ov.env.sg_found, tr('f_sg_ok'), tr('f_sg_bad'))}
-      ${pathField('dcs_path', tr('f_dcs'), s.dcs_path, c ? c.dcs_ok : ov.env.dcs_found, tr('f_dcs_ok', c ? c.dcs_version : ov.env.version), tr('f_dcs_bad'))}
-      <div><button class="btn p" data-save>${esc(tr('b_save'))}</button></div>
+      ${settingsPaths()}
       <div class="field" style="margin-top:12px"><label>${esc(tr('set_lang'))}</label>
         <div class="in" style="gap:8px">${['en', 'uk', 'ru'].map((l) => `<button class="btn ${LANG === l ? 'p' : ''}" data-lang="${l}">${FLAGS[l]} ${{ en: 'English', uk: 'Українська', ru: 'Русский' }[l]}</button>`).join('')}</div></div>
       <div class="field" style="margin-top:12px"><label>${esc(tr('set_ver'))}</label>
@@ -804,7 +794,6 @@ function pageSettings() {
 }
 
 // ------------------------------------------------------------ first-run setup
-const WSTEPS = 4;
 const SUPPORT = [['telegram', 'Telegram', 'https://t.me/HyperWest_official'], ['discord', 'Discord', 'https://discord.gg/GeaySCyWnq']];
 // Where to ask for help: under every window of the first start.
 const support = () => `<div class="help"><span>${esc(tr('help'))}</span>${SUPPORT.map(([icon, name, url]) => `<button type="button" class="btn s" data-open="${url}">${I[icon]()}${name}</button>`).join('')}</div>`;
@@ -817,39 +806,6 @@ function renderBoot() {
     <div class="d">${err ? '' : spinner}<span>${esc(text)}</span></div>
     ${err ? `<button class="btn p" data-reboot>${esc(tr('b_retry'))}</button>` : ''}
     ${support()}</div></div>`;
-}
-
-function renderWizard() {
-  const w = wiz, s = w.s, c = w.chk || {};
-  let body = '';
-  if (w.step === 1) body = `<h2>${esc(tr('w1_t'))}</h2><div class="d">${esc(tr('w1_d'))}</div>` + pathField('mods_base', tr('f_mods'), s.mods_base, c.mods_ok, tr('f_mods_hint', c.mods_dir || ''), tr('f_mods_bad'));
-  if (w.step === 2) body = `<h2>${esc(tr('w2_t'))}</h2><div class="d">${esc(tr('w2_d'))}</div>` + pathField('saved_games', tr('f_sg'), s.saved_games, c.sg_ok, tr('f_sg_ok'), tr('f_sg_bad'));
-  if (w.step === 3) body = `<h2>${esc(tr('w3_t'))}</h2><div class="d">${esc(tr('w3_d'))}</div>` + pathField('dcs_path', tr('f_dcs'), s.dcs_path, c.dcs_ok, tr('f_dcs_ok', c.dcs_version), tr('f_dcs_bad'));
-  if (w.step === 4) body = `<h2>${esc(tr('w4_t'))}</h2><div class="d">${esc(tr('w4_d'))}</div><div class="panel sum">
-      <div class="kv">${esc(tr('f_mods'))}<b title="${esc(c.mods_dir)}">${esc(c.mods_dir)}</b></div>
-      <div class="kv">${esc(tr('f_sg'))}<b title="${esc(s.saved_games)}">${esc(s.saved_games)}</b></div>
-      <div class="kv">${esc(tr('f_dcs'))}<b title="${esc(s.dcs_path)}">${esc(s.dcs_path)}${c.dcs_version ? ' · ' + esc(c.dcs_version) : ''}</b></div></div>`;
-  const okStep = w.step === 1 ? c.mods_ok : w.step === 2 ? c.sg_ok : w.step === 3 ? c.dcs_ok : true;
-  return `<div class="wiz"><div class="wbox">
-    <h1>${esc(tr('w_title'))}</h1><div class="sub">${esc(tr('w_sub'))}</div>
-    <div class="wsteps">${Array.from({ length: WSTEPS }, (_, i) => `<div class="${i < w.step ? 'on' : ''}"></div>`).join('')}</div>
-    <div class="sub" style="margin:-10px 0 14px;font-size:12px">${esc(tr('w_step', w.step, WSTEPS))}</div>
-    ${body}
-    <div class="wnav">${w.step > 1 ? `<button class="btn" data-wback>${esc(tr('w_back'))}</button>` : ''}<span class="sp"></span>
-      ${w.step < WSTEPS ? `<button class="btn p" data-wnext ${okStep ? '' : 'disabled'}>${esc(tr('w_next'))}</button>` : `<button class="btn p" data-wfinish>${esc(tr('w_finish'))}</button>`}</div>
-    ${support()}
-  </div></div>`;
-}
-
-async function wizCheck() {
-  wiz.chk = await call('check_paths', { settings: wiz.s });
-}
-
-async function startWizard() {
-  const s = await call('setup_defaults');
-  wiz = { step: 1, s, chk: null };
-  await wizCheck();
-  render();
 }
 
 // ------------------------------------------------------------ render
@@ -870,7 +826,8 @@ function pageHtml() {
 function overHtml() {
   if (gate) return renderGate();
   if (boot) return renderBoot();
-  if (wiz && wiz.first) return renderWizard();
+  if (wiz && wiz.first) return renderFirst();
+  if (fixer) return renderFixer();
   if (page.name === 'family' && view.big && PAGES[curKey()]) return renderBig();
   if (ask) return renderRemove();
   return page.name === 'cleanup' && cl.ask ? renderAsk() : '';
@@ -913,22 +870,8 @@ function render() {
   if (again && again !== document.activeElement) { again.focus(); again.setSelectionRange(field.a, field.b); }
 }
 
-// typing in a path field: re-check paths (setup and settings)
-document.addEventListener('input', async (ev) => {
-  const k = ev.target.dataset && ev.target.dataset.path;
-  if (!k) return;
-  if (!wiz) wiz = { s: { ...ov.settings }, chk: null };
-  wiz.s[k] = ev.target.value.trim();
-  clearTimeout(document.ih);
-  document.ih = setTimeout(async () => {
-    const pos = ev.target.selectionStart;
-    await wizCheck(); render();
-    const el = $('f_' + k); if (el) { el.focus(); el.setSelectionRange(pos, pos); }
-  }, 400);
-});
-
 document.addEventListener('click', async (ev) => {
-  const el = ev.target.closest('[data-act],[data-go],[data-fam],[data-reinstall],[data-save],[data-browse],[data-open],[data-check],[data-lupdate],[data-lcheck],[data-lang],[data-wnext],[data-wback],[data-wfinish]');
+  const el = ev.target.closest('[data-act],[data-go],[data-fam],[data-reinstall],[data-open],[data-check],[data-lupdate],[data-lcheck],[data-lang]');
   if (!el || el.disabled) return;
   const own = ev.target.closest('[data-stop],[data-gopen]'); // a list on a card: a click in it does not open the card
   if (own && !own.contains(el)) return;
@@ -941,29 +884,9 @@ document.addEventListener('click', async (ev) => {
   if (el.hasAttribute('data-check')) return checkUpdates(true);
   if (el.hasAttribute('data-lcheck')) { await checkLauncher(); render(); return toast(lu.error || (lu.available ? tr('t_lu_new', lu.latest) : tr('t_lu_ok')), !!lu.error); }
   if (el.hasAttribute('data-lupdate')) return updateLauncher();
-  if (el.hasAttribute('data-wnext')) { wiz.step++; return render(); }
-  if (el.hasAttribute('data-wback')) { wiz.step--; return render(); }
-  if (d.go) { if (!busy) openG = ''; if (motion) motion(); page = { name: d.go }; if (!(wiz && wiz.first)) wiz = null; if (d.go === 'cleanup') { if (cl) { cl.ask = false; cl.done = null; } clLoad(); } if (d.go === 'settings') loadStats(); return render(); }
+  if (d.go) { if (!busy) openG = ''; if (motion) motion(); page = { name: d.go }; if (!(wiz && wiz.first)) wiz = null; if (d.go === 'cleanup') { if (cl) { cl.ask = false; cl.done = null; } clLoad(); } if (d.go === 'settings') { popen.clear(); loadStats(); loadFolders(); } return render(); }
   if (d.fam) return openMod(d.fam, el);
   if (d.open) return call('open_path', { path: d.open }).catch((e) => toast(String(e), true));
-  if (d.browse) {
-    if (!T || !T.dialog) return;
-    if (!wiz) wiz = { s: { ...ov.settings }, chk: null };
-    const cur = wiz.s[d.browse];
-    const dir = await T.dialog.open({ directory: true, defaultPath: cur || undefined });
-    if (dir) { wiz.s[d.browse] = dir; await wizCheck(); render(); }
-    return;
-  }
-  if (el.hasAttribute('data-save') || el.hasAttribute('data-wfinish')) {
-    const s = { ...(wiz ? wiz.s : ov.settings), lang: LANG, setup_done: true };
-    try {
-      ov = await call('save_settings', { settings: s });
-      const first = wiz && wiz.first;
-      wiz = null; render();
-      toast(tr('t_saved'));
-      if (first) checkUpdates(false);
-    } catch (e) { toast(String(e), true); }
-  }
 });
 
 // ------------------------------------------------------------ start
@@ -1040,17 +963,6 @@ if (NY) $('garland').innerHTML = garland();
 
 document.addEventListener('click', (ev) => { if (ev.target.closest('[data-reboot]')) location.reload(); });
 
-// First-run setup. A slow or failed search for DCS leaves the paths empty: the player can type them in.
-async function firstSetup() {
-  bootSay('boot_dcs');
-  let s = { ...ov.settings };
-  try { s = await within(15000, call('setup_defaults')); } catch (e) { console.error(e); }
-  wiz = { step: 1, s, chk: null, first: true };
-  const w = wiz, check = wizCheck();
-  try { await within(15000, check); } catch (e) { console.error(e); }
-  check.then(() => { if (wiz === w) render(); }, () => {}); // a late answer is still shown
-}
-
 async function start() {
   LANG = (navigator.language || 'en').startsWith('uk') ? 'uk' : (navigator.language || '').startsWith('ru') ? 'ru' : 'en';
   ov = await call('get_overview');
@@ -1068,7 +980,7 @@ async function start() {
   if (first) await firstSetup();
   boot = null;
   render();
-  if (!wiz) checkUpdates(false);
+  if (!wiz) { checkUpdates(false); if (badSaved().length) askFix(); }
   setTimeout(() => flagships().forEach((f) => warm(`shots/${f.id}-bg.webp`)), 1500); // backgrounds of the home screen, when the start is over
   checkLauncher().then(() => { if (!busy) render(); });
   setInterval(() => { checkUpdates(false); checkLauncher().then(() => { if (!busy) render(); }); }, 30 * 60 * 1000);
@@ -1095,20 +1007,21 @@ function demo(cmd, args) {
       ['mig29-jdam', 'jdam', 'MiG-29', 'JDAM-ER для МиГ-29А', '1.0', location.hash === '#full' ? 'installed' : 'not_installed', '1.0', 35.4, 'v1.0: первая версия. Бомба JDAM-ER с раскрытием крыльев и зарядом как у Mk-84, подвеска на P1-P4, цель и сброс через iPad.'],
       ['litemap', 'map', 'ALL', 'LiteMap (PvE)', '0.45', 'installed', '0.45', 4.1, 'LiteMap 0.45, сборка PvE.'],
       ['mig29-nvg', 'nvg', 'MiG-29', 'ПНВ + солнцезащитные очки для МиГ-29А', '1.0', 'update', '0.12', 1, 'v1.0: очки ПНВ и солнцезащитные очки теперь один мод. Новая кнопка RShift+O: солнцезащитные очки без ночного видения. Если очки уже надеты, лётчик касается оправы, и линзы загораются. После выключения ПНВ очки остаются на лице. Старую версию удалять не нужно. Если ПНВ был на джойстике, назначь его один раз заново.'],
-      ['mig29-lights', 'lights', 'MiG-29', 'Новогодняя гирлянда для МиГ-29А', '0.6', 'installed', '0.6', 2.7, 'Гирлянда работает вместе с очками, ставить можно в любом порядке.'],
+      ['mig29-lights', 'lights', 'MiG-29', 'Новогодняя гирлянда для МиГ-29А', '0.6', location.hash === '#oldlights' ? 'update' : 'installed', location.hash === '#oldlights' ? '0.3' : '0.6', 2.7, 'Гирлянда работает вместе с очками, ставить можно в любом порядке.'],
       ['su27-lights', 'lights', 'Su-27', 'Новогодняя гирлянда для Су-27', '0.4', 'not_installed', '', 3, 'v0.4: первая пробная версия (ALPHA TEST), 333 лампочки.'],
       ['shahed-238-ai', 'drone', 'ALL', 'Shahed-238 (дрон ИИ)', '0.9.8', 'not_installed', '', 9, 'v0.9.8: дрон для своих миссий.']].map(([id, family, module, title, version, status, had, mb, changelog]) => ({
       id, family, module, title, version, status, changelog, stage: module === 'Su-27' ? 'alpha' : '', module_name: { ALL: 'Любой модуль', 'MiG-29': 'МиГ-29А', 'Su-27': 'Су-27 (Flaming Cliffs)' }[module] || module, touches_dcs: module !== 'ALL', author: family === 'drone' ? 'HyperWest Mods, 3D: TPG' : '',
       needs: id === 'mig29-jdam' ? { id: 'mig29-tablet', min: '6.8' } : null, web: id === 'mig29-tablet', web_ready: id === 'mig29-tablet' && status === 'installed', can_purge: id === 'mig29-tablet' && status === 'installed', guide: '',
+      before: id === 'mig29-lights' ? 'mig29-nvg' : '',
       installed_version: status === 'not_installed' ? '' : status === 'installed' ? version : had, installed_dcs_version: '2.9.34.31370', package_dir: '', source_url: '', download_size: mb * 1048576 })),
     patch: { changed: false, from: '', to: '2.9.34.31370', broken: 0 },
   };
+  if (!d.bad_paths) demoPaths.init(d);
   if (cmd === 'key_ok') return Promise.resolve(!location.hash.includes('key'));
   if (cmd === 'access_info') return Promise.resolve({ video: location.hash.includes('novideo') ? '' : 'https://youtu.be/xxxxxxxxxxx', had_key: location.hash.includes('changed') });
   if (cmd === 'key_set') return Promise.resolve(args.key.trim().toUpperCase() === 'DEMO');
   if (cmd === 'stats') return Promise.resolve({ launcher: 128, mods: { 'mig29-tablet': 28, litemap: 31, 'mig29-nvg': 19, 'mig29-lights': 19, 'shahed-238-ai': 7 } });
-  if (cmd === 'setup_defaults') return Promise.resolve({ ...d.settings, mods_base: 'C:\\Users\\pilot\\Documents' });
-  if (cmd === 'check_paths') return Promise.resolve({ dcs_ok: true, dcs_version: '2.9.34.31370', sg_ok: true, mods_ok: true, mods_dir: (args.settings.mods_base || '') + '\\HyperWest Mods' });
+  if (demoPaths[cmd]) return demoPaths[cmd](d, args || {});
   if (cmd === 'launcher_update_info') return Promise.resolve({ current: '0.3.28', latest: '0.3.29', available: location.hash.includes('lu'), notes: 'Новые языки', error: '' });
   if (cmd === 'cleanup_info') {
     const z = demo.cleaned ||= new Set(), n = (id, b) => (z.has(id) ? 0 : b);

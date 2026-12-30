@@ -200,7 +200,7 @@ function onStage(id, s) { if (prog && prog[id] !== undefined) { prog[id] = s; dr
 
 // One aircraft after another. A failure of one is taken back by the Rust side and does not stop the others.
 async function runPlanes(ids, action) {
-  if (busy || !ids.length) return;
+  if (busy || !ids.length || (action === 'install' && pathsStop())) return;
   if (action === 'install') ids = withNeeds(ids);
   busy = 'planes'; result = null;
   prog = Object.fromEntries(ids.map((id) => [id, 'wait']));
