@@ -45,7 +45,7 @@ pub fn remove(p: &Path) -> Result<(), String> {
     r.map_err(|e| say(p, e))
 }
 
-fn copy(from: &Path, to: &Path) -> Result<(), String> {
+pub fn copy(from: &Path, to: &Path) -> Result<(), String> {
     if !from.is_dir() {
         return fs::copy(from, to).map(|_| ()).map_err(|e| say(from, e));
     }

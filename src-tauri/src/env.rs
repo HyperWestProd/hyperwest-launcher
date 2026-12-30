@@ -63,20 +63,23 @@ fn dcs_candidates() -> Vec<PathBuf> {
     Vec::new()
 }
 
-pub fn find_dcs() -> Option<PathBuf> {
+/// Every DCS on this PC, the ones Windows and Steam know about first.
+pub fn all_dcs() -> Vec<PathBuf> {
     let mut c = dcs_candidates();
-    for p in [
-        "C:\\Program Files\\Eagle Dynamics\\DCS World",
-        "C:\\Program Files\\Eagle Dynamics\\DCS World OpenBeta",
-        "D:\\DCS World", "D:\\Games\\DCS World", "E:\\DCS World", "E:\\Games\\DCS World",
-        "F:\\DCS World", "F:\\Games\\DCS World", "C:\\DCS World",
-        "C:\\Program Files (x86)\\Steam\\steamapps\\common\\DCSWorld",
-    ] {
-        c.push(PathBuf::from(p));
+    for d in 'C'..='K' {
+        for p in [
+            "Program Files\\Eagle Dynamics\\DCS World", "Program Files\\Eagle Dynamics\\DCS World OpenBeta",
+            "Eagle Dynamics\\DCS World", "DCS World", "DCS World OpenBeta", "Games\\DCS World", "Games\\DCS World OpenBeta",
+            "Program Files (x86)\\Steam\\steamapps\\common\\DCSWorld", "SteamLibrary\\steamapps\\common\\DCSWorld",
+        ] {
+            c.push(PathBuf::from(format!("{d}:\\{p}")));
+        }
     }
-    c.into_iter().find(|p| is_dcs_dir(p))
+    c.retain(|p| is_dcs_dir(p));
+    c
 }
 
+#[cfg(windows)]
 fn expand_env(s: &str) -> String {
     let mut out = String::new();
     let mut rest = s;
@@ -103,22 +106,37 @@ fn expand_env(s: &str) -> String {
     out
 }
 
+/// A folder of the player as Windows knows it (it may be moved to another drive).
+#[cfg(windows)]
+fn shell_folder(name: &str) -> Option<PathBuf> {
+    let key = "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\User Shell Folders";
+    reg_str(winreg::enums::HKEY_CURRENT_USER, key, name).map(|s| PathBuf::from(expand_env(&s))).filter(|p| p.is_absolute())
+}
+#[cfg(not(windows))]
+fn shell_folder(_: &str) -> Option<PathBuf> {
+    None
+}
+
+fn in_profile(name: &str) -> PathBuf {
+    PathBuf::from(format!("{}\\{name}", std::env::var("USERPROFILE").unwrap_or_default()))
+}
+
+/// "Saved Games" of Windows: where it is now, then the usual place.
+pub fn sg_bases() -> Vec<PathBuf> {
+    let mut v = vec![in_profile("Saved Games")];
+    v.extend(shell_folder("{4C5C32FF-BB9D-43B0-B5B4-2D72E54EAAA4}"));
+    v.reverse();
+    v.dedup();
+    v
+}
+
+/// Documents: the usual place, or the one Windows knows (OneDrive, another drive) if there is no usual one.
+pub fn documents() -> Option<PathBuf> {
+    [Some(in_profile("Documents")), shell_folder("Personal")].into_iter().flatten().find(|p| p.is_dir())
+}
+
 pub fn find_saved_games() -> PathBuf {
-    #[cfg(not(windows))]
-    let base: Option<String> = None;
-    #[cfg(windows)]
-    let base = {
-        use winreg::enums::HKEY_CURRENT_USER;
-        reg_str(
-            HKEY_CURRENT_USER,
-            "Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\User Shell Folders",
-            "{4C5C32FF-BB9D-43B0-B5B4-2D72E54EAAA4}",
-        )
-        .map(|s| expand_env(&s))
-    };
-    let base = PathBuf::from(base.unwrap_or_else(|| {
-        format!("{}\\Saved Games", std::env::var("USERPROFILE").unwrap_or_default())
-    }));
+    let base = sg_bases().remove(0);
     for n in ["DCS", "DCS.openbeta"] {
         let p = base.join(n);
         if p.is_dir() {

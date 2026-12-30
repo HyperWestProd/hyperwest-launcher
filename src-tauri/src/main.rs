@@ -6,6 +6,7 @@ mod cleanup;
 mod env;
 mod i18n;
 mod net;
+mod paths;
 mod safe;
 mod state;
 mod updater;
@@ -18,7 +19,7 @@ use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::Mutex;
-use tauri::{AppHandle, Emitter, Manager};
+use tauri::{AppHandle, Emitter, Manager, Runtime};
 
 struct AppState {
     busy: Mutex<bool>,
@@ -247,11 +248,13 @@ struct Overview {
     families: Vec<FamilyView>,
     mods: Vec<ModView>,
     patch: PatchInfo,
+    /// why the folders do not fit
+    bad_paths: paths::Bad,
     launcher_version: String,
     repo_url: String,
 }
 
-fn cached_version(app: &AppHandle, dcs: &Path) -> (String, String) {
+fn cached_version<R: Runtime>(app: &AppHandle<R>, dcs: &Path) -> (String, String) {
     let st = app.state::<AppState>();
     let key = dcs.to_string_lossy().to_string();
     if let Some((k, v)) = st.version_cache.lock().unwrap().as_ref() {
@@ -264,11 +267,11 @@ fn cached_version(app: &AppHandle, dcs: &Path) -> (String, String) {
     v
 }
 
-fn build_overview(app: &AppHandle) -> Overview {
+fn build_overview<R: Runtime>(app: &AppHandle<R>) -> Overview {
     build_overview_with(app, String::new())
 }
 
-fn build_overview_with(app: &AppHandle, catalog_error: String) -> Overview {
+fn build_overview_with<R: Runtime>(app: &AppHandle<R>, catalog_error: String) -> Overview {
     let s = state::load_settings();
     let ctx = ctx_from(&s);
     let cat = catalog::load();
@@ -299,6 +302,7 @@ fn build_overview_with(app: &AppHandle, catalog_error: String) -> Overview {
             edition,
         },
         mods_dir: s.mods_dir().to_string_lossy().to_string(),
+        bad_paths: paths::check(&s),
         settings: s,
         catalog_error,
         families,
@@ -342,7 +346,7 @@ async fn stats() -> Result<serde_json::Value, String> {
     tauri::async_runtime::spawn_blocking(net::stats).await.map_err(|e| e.to_string())?
 }
 
-fn log(app: &AppHandle, mod_id: &str, line: &str) {
+fn log<R: Runtime>(app: &AppHandle<R>, mod_id: &str, line: &str) {
     let _ = app.emit("log", serde_json::json!({ "mod": mod_id, "line": line }));
 }
 
@@ -355,7 +359,7 @@ fn is_param_name(a: &str) -> bool {
 }
 
 #[allow(clippy::too_many_arguments)]
-fn run_ps1(app: &AppHandle, ctx: &Ctx, m: &Mod, dir: &Path, script: &str, args: &[String], dcs_arg: &Option<String>, sg_arg: &Option<String>) -> Result<(), String> {
+fn run_ps1<R: Runtime>(app: &AppHandle<R>, ctx: &Ctx, m: &Mod, dir: &Path, script: &str, args: &[String], dcs_arg: &Option<String>, sg_arg: &Option<String>) -> Result<(), String> {
     let script_path = dir.join(script);
     if !script_path.is_file() {
         return Err(t("no_script", &[&script_path.display().to_string()]));
@@ -429,7 +433,7 @@ fn copy_dir(from: &Path, to: &Path) -> Result<usize, String> {
     Ok(n)
 }
 
-fn run_copy(app: &AppHandle, ctx: &Ctx, m: &Mod, dir: &Path, install: bool, for_update: bool) -> Result<(), String> {
+fn run_copy<R: Runtime>(app: &AppHandle<R>, ctx: &Ctx, m: &Mod, dir: &Path, install: bool, for_update: bool) -> Result<(), String> {
     let Runner::Copy { copies, remove, update_remove } = &m.runner else { unreachable!() };
     let remove = match (for_update, update_remove) {
         (true, Some(u)) => u,
@@ -461,7 +465,7 @@ fn run_copy(app: &AppHandle, ctx: &Ctx, m: &Mod, dir: &Path, install: bool, for_
     Ok(())
 }
 
-fn run_runner(app: &AppHandle, ctx: &Ctx, m: &Mod, dir: &Path, install: bool, for_update: bool, purge: bool) -> Result<(), String> {
+fn run_runner<R: Runtime>(app: &AppHandle<R>, ctx: &Ctx, m: &Mod, dir: &Path, install: bool, for_update: bool, purge: bool) -> Result<(), String> {
     match &m.runner {
         Runner::Ps1 { script, install_args, uninstall_args, purge_args, dcs_arg, sg_arg } => {
             let mut args = if install { install_args.clone() } else { uninstall_args.clone() };
@@ -474,7 +478,7 @@ fn run_runner(app: &AppHandle, ctx: &Ctx, m: &Mod, dir: &Path, install: bool, fo
     }
 }
 
-fn get_package(app: &AppHandle, m: &Mod) -> Result<PathBuf, String> {
+fn get_package<R: Runtime>(app: &AppHandle<R>, m: &Mod) -> Result<PathBuf, String> {
     let dir = net::package_dir(&m.id, &m.version);
     if net::is_ready(&dir) {
         {}
@@ -492,11 +496,15 @@ fn get_package(app: &AppHandle, m: &Mod) -> Result<PathBuf, String> {
     Ok(dir)
 }
 
-fn do_action(app: &AppHandle, m: &Mod, install: bool, purge: bool) -> Result<(), String> {
+/// `keep`: a mod that is taken off only to be put into another folder leaves the player's settings of it in place.
+fn do_action<R: Runtime>(app: &AppHandle<R>, m: &Mod, install: bool, purge: bool, keep: bool) -> Result<(), String> {
     let s = state::load_settings();
     let ctx = ctx_from(&s);
     if !m.enabled {
         return Err(t("locked", &[]));
+    }
+    if install && paths::check(&s).any() {
+        return Err(t("bad_paths", &[]));
     }
     if env::dcs_running() {
         return Err(t("dcs_running", &[]));
@@ -550,7 +558,7 @@ fn do_action(app: &AppHandle, m: &Mod, install: bool, purge: bool) -> Result<(),
         } else {
             let needed = m.shared.iter().zip(&shared).filter(|(p, _)| used_by_others(&ctx, &cat, m, p)).map(|(_, p)| p.clone()).collect();
             let _hold = safe::Hold::new(needed);
-            run_runner(app, &ctx, m, &dir, false, false, purge)?;
+            run_runner(app, &ctx, m, &dir, false, keep, purge)?;
         }
         stage(app, m, "check");
         if install && !m.detect.ok.iter().all(|c| check_passes_in(&ctx, m, c, &dir)) {
@@ -602,7 +610,7 @@ fn do_action(app: &AppHandle, m: &Mod, install: bool, purge: bool) -> Result<(),
 }
 
 /// What is going on with a mod right now: copy | install | remove | check | back (put back after a failure).
-fn stage(app: &AppHandle, m: &Mod, name: &str) {
+fn stage<R: Runtime>(app: &AppHandle<R>, m: &Mod, name: &str) {
     let _ = app.emit("stage", serde_json::json!({ "mod": m.id, "stage": name }));
 }
 
@@ -623,7 +631,7 @@ impl Drop for BusyGuard<'_> {
     }
 }
 
-fn with_busy<T>(app: &AppHandle, f: impl FnOnce() -> Result<T, String>) -> Result<T, String> {
+fn with_busy<T, R: Runtime>(app: &AppHandle<R>, f: impl FnOnce() -> Result<T, String>) -> Result<T, String> {
     let st = app.state::<AppState>();
     {
         let mut b = st.busy.lock().unwrap();
@@ -640,63 +648,151 @@ fn with_busy<T>(app: &AppHandle, f: impl FnOnce() -> Result<T, String>) -> Resul
 
 #[derive(Serialize)]
 struct PathCheck {
-    dcs_ok: bool,
-    dcs_version: String,
-    sg_ok: bool,
-    mods_ok: bool,
-    mods_dir: String,
+    bad: paths::Bad,
+    right: paths::Right,
 }
 
-/// What the launcher found by itself (for the first-run setup).
+/// Every DCS and Saved Games on this PC.
 #[tauri::command(async)] // reads many files: not on the thread of the window
-fn setup_defaults() -> state::Settings {
-    let s = state::load_settings();
-    let docs = std::env::var("USERPROFILE").map(|u| format!("{u}\\Documents")).unwrap_or_default();
-    state::Settings {
-        dcs_path: if s.dcs_path.is_empty() { env::find_dcs().map(|p| p.to_string_lossy().to_string()).unwrap_or_default() } else { s.dcs_path },
-        saved_games: if s.saved_games.is_empty() { env::find_saved_games().to_string_lossy().to_string() } else { s.saved_games },
-        mods_base: if s.mods_base.is_empty() { docs } else { s.mods_base },
-        lang: s.lang,
-        setup_done: s.setup_done,
-    }
+fn find_paths() -> paths::FoundAll {
+    paths::find_all()
 }
 
-fn mods_base_ok(base: &str) -> bool {
-    let p = PathBuf::from(base);
-    !base.is_empty() && p.is_absolute() && p.parent().map(|x| x.exists()).unwrap_or(true)
+/// Do these folders fit, and if not, which ones would.
+#[tauri::command(async)]
+fn check_paths(settings: state::Settings, found: paths::FoundAll) -> PathCheck {
+    let bad = paths::check(&settings);
+    PathCheck { right: paths::right(&settings, &bad, &found), bad }
 }
 
-#[tauri::command(async)] // reads many files: not on the thread of the window
-fn check_paths(app: AppHandle, settings: state::Settings) -> PathCheck {
-    let dcs = PathBuf::from(&settings.dcs_path);
-    let dcs_ok = !settings.dcs_path.is_empty() && env::is_dcs_dir(&dcs);
-    PathCheck {
-        dcs_version: if dcs_ok { cached_version(&app, &dcs).0 } else { String::new() },
-        dcs_ok,
-        sg_ok: !settings.saved_games.is_empty() && PathBuf::from(&settings.saved_games).is_dir(),
-        mods_ok: mods_base_ok(&settings.mods_base),
-        mods_dir: if settings.mods_base.is_empty() { String::new() } else { settings.mods_dir().to_string_lossy().to_string() },
-    }
+#[derive(Serialize)]
+struct Moved {
+    overview: Overview,
+    /// titles of mods that could not be put into the new folder
+    failed: Vec<String>,
+    /// titles of mods that could not be taken off the old one
+    left: Vec<String>,
 }
 
-/// Saves paths (first-run setup or Settings). Creates "<folder>\HyperWest Mods".
-#[tauri::command(async)] // reads many files: not on the thread of the window
-fn save_settings(app: AppHandle, settings: state::Settings) -> Result<Overview, String> {
-    let mut s = settings;
-    if !s.mods_base.is_empty() {
-        let d = s.mods_dir();
-        std::fs::create_dir_all(&d).map_err(|e| t("dir_create", &[&d.display().to_string(), &e.to_string()]))?;
-        let _ = std::fs::write(
-            d.join("README.txt"),
-            "HyperWest Mods launcher keeps downloaded mods here (packages\\<mod>\\<version>).\r\n\
-             Лаунчер HyperWest Mods хранит здесь скачанные моды.\r\n",
-        );
+/// Changes the folders of a working launcher. `carry`: installed mods are taken off the old place and put into the new one.
+#[tauri::command]
+async fn move_paths(app: AppHandle, settings: state::Settings, carry: bool) -> Result<Moved, String> {
+    let a = app.clone();
+    let (failed, left) = tauri::async_runtime::spawn_blocking(move || with_busy(&a, || do_move(&a, settings, carry))).await.map_err(|e| e.to_string())??;
+    Ok(Moved { overview: build_overview(&app), failed, left })
+}
+
+fn do_move<R: Runtime>(app: &AppHandle<R>, new: state::Settings, carry: bool) -> Result<(Vec<String>, Vec<String>), String> {
+    if paths::check(&new).any() {
+        return Err(t("bad_paths", &[]));
     }
     let old = state::load_settings();
-    if s.lang.is_empty() {
-        s.lang = old.lang;
+    let (from, to) = (ctx_from(&old), ctx_from(&new));
+    let (dcs_moves, sg_moves) = (!paths::same(&from.dcs, &to.dcs), !paths::same(&from.sg, &to.sg));
+    let cat = catalog::load();
+    let st = state::load_state();
+    let mut todo: Vec<Mod> = cat
+        .mods
+        .iter()
+        .filter(|m| carry && m.enabled && (sg_moves || (dcs_moves && m.touches_dcs)))
+        .filter(|m| matches!(mod_view(&from, &cat, &st, m).status.as_str(), "installed" | "broken" | "update") || (!env::is_dcs_dir(&from.dcs) && st.installed.contains_key(&m.id)))
+        // the other DCS may not have this aircraft: then its mod stays where it is
+        .filter(|m| cat.modules.iter().find(|x| x.id == m.module).is_none_or(|x| x.check.is_empty() || to.dcs.join(&x.check).is_dir()))
+        .cloned()
+        .collect();
+    todo.sort_by_key(turn);
+    if !todo.is_empty() && env::dcs_running() {
+        return Err(t("dcs_running", &[]));
     }
+    let mut steps: Vec<String> = Vec::new();
+    if !paths::same(&old.mods_dir(), &new.mods_dir()) || !todo.is_empty() {
+        steps.push("files".into());
+    }
+    if !todo.is_empty() {
+        steps.push("remove".into());
+    }
+    steps.push("paths".into());
+    steps.extend(todo.iter().map(|m| m.id.clone()));
+    let at = |name: &str| {
+        let i = steps.iter().position(|x| x == name).unwrap_or(0);
+        let _ = app.emit("moving", serde_json::json!({ "steps": steps, "at": i }));
+    };
+
+    // downloaded mods first: then everything that is needed later is there before a single mod is taken off
+    at("files");
+    let mut now = old.clone();
+    now.mods_base = new.mods_base.clone();
+    make_mods_dir(&now)?;
+    paths::move_packages(&old.mods_dir(), &now.mods_dir());
+    state::save_settings(&now)?;
+    for m in &todo {
+        get_package(app, m)?;
+    }
+
+    let title = |m: &Mod| pick(&m.title_i18n, &m.title);
+    let mut left = Vec::new();
+    if !todo.is_empty() {
+        at("remove");
+    }
+    for m in todo.iter().rev() {
+        if let Err(e) = do_action(app, m, false, false, true) {
+            log(app, &m.id, &t("err", &[&e]));
+            // with no old folder there is nothing left in it
+            if from.sg.is_dir() && (!m.touches_dcs || env::is_dcs_dir(&from.dcs)) {
+                left.push(title(m));
+            }
+        }
+    }
+
+    at("paths");
+    save_paths(&new)?;
+    *app.state::<AppState>().version_cache.lock().unwrap() = None;
+
+    let mut failed = Vec::new();
+    for m in &todo {
+        at(&m.id);
+        if let Err(e) = do_action(app, m, true, false, false) {
+            log(app, &m.id, &t("err", &[&e]));
+            failed.push(title(m));
+        }
+    }
+    Ok((failed, left))
+}
+
+/// Writes the settings; another DCS or Saved Games gets its own list of installed mods.
+fn save_paths(new: &state::Settings) -> Result<(), String> {
+    let old = state::load_settings();
+    let mut s = new.clone();
+    if s.lang.is_empty() {
+        s.lang = old.lang.clone();
+    }
+    let (cat, ctx) = (catalog::load(), ctx_from(&s));
+    let mut st = state::load_state();
+    paths::switch(&mut st, &old, &s, |id| cat.mods.iter().any(|m| m.id == id && works(&ctx, m)));
     state::save_settings(&s)?;
+    state::save_state(&st)
+}
+
+/// Creates "<folder>\HyperWest Mods".
+fn make_mods_dir(s: &state::Settings) -> Result<(), String> {
+    if s.mods_base.is_empty() {
+        return Ok(());
+    }
+    let d = s.mods_dir();
+    std::fs::create_dir_all(&d).map_err(|e| t("dir_create", &[&d.display().to_string(), &e.to_string()]))?;
+    let _ = std::fs::write(
+        d.join("README.txt"),
+        "HyperWest Mods launcher keeps downloaded mods here (packages\\<mod>\\<version>).\r\n\
+         Лаунчер HyperWest Mods хранит здесь скачанные моды.\r\n",
+    );
+    Ok(())
+}
+
+/// Saves the folders of the first-run setup.
+#[tauri::command(async)] // reads many files: not on the thread of the window
+fn save_settings(app: AppHandle, settings: state::Settings) -> Result<Overview, String> {
+    make_mods_dir(&settings)?;
+    save_paths(&settings)?;
     *app.state::<AppState>().version_cache.lock().unwrap() = None;
     Ok(build_overview(&app))
 }
@@ -727,11 +823,16 @@ async fn run_action(app: AppHandle, mod_id: String, action: String, purge: Optio
     tauri::async_runtime::spawn_blocking(move || {
         let cat = catalog::load();
         let m = cat.mods.iter().find(|m| m.id == mod_id).ok_or_else(|| t("unknown_mod", &[]))?.clone();
-        with_busy(&a2, || do_action(&a2, &m, action != "uninstall", purge.unwrap_or(false)))
+        with_busy(&a2, || do_action(&a2, &m, action != "uninstall", purge.unwrap_or(false), false))
     })
     .await
     .map_err(|e| e.to_string())??;
     Ok(build_overview(&app))
+}
+
+/// Order of installs: mods that must go first, then the rest, then mods that need another one.
+fn turn(m: &Mod) -> (bool, bool) {
+    (m.needs.is_some(), m.before.is_none())
 }
 
 #[tauri::command]
@@ -751,14 +852,13 @@ async fn reinstall_all(app: AppHandle) -> Result<Overview, String> {
                 .filter(|m| !(works(&ctx, m) && m.before.as_ref().is_some_and(|l| link_holds(&ctx, &cat, &st, l))))
                 .cloned()
                 .collect();
-            // order: mods that must go first, then the rest, then mods that need another one
-            todo.sort_by_key(|m| (m.needs.is_some(), m.before.is_none()));
+            todo.sort_by_key(turn);
             if todo.is_empty() {
                 return Err(t("no_installed", &[]));
             }
             let mut failed: Vec<String> = Vec::new();
             for m in &todo {
-                if let Err(e) = do_action(&a2, m, true, false) {
+                if let Err(e) = do_action(&a2, m, true, false, false) {
                     if e == net::KEY_REQUIRED {
                         return Err(e);
                     }
@@ -850,8 +950,9 @@ fn main() {
             stats,
             get_overview,
             check_updates,
-            setup_defaults,
+            find_paths,
             check_paths,
+            move_paths,
             save_settings,
             set_lang,
             run_action,
@@ -923,5 +1024,82 @@ mod tests {
         std::fs::write(d.join("i.ps1"), "param(\n    [switch]$Purge,\n)").unwrap();
         assert!(can_purge(&m, &d));
         let _ = std::fs::remove_dir_all(&d);
+    }
+
+    /// The whole way of a player who chose wrong folders: the mod is taken off there and put where the game looks for it.
+    #[test]
+    fn wrong_folders_are_repaired_with_the_mods() {
+        let root = std::env::temp_dir().join(format!("hw-move-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::env::set_var("APPDATA", root.join("appdata"));
+        let put = |p: &str, t: &str| {
+            let p = root.join(p);
+            std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+            std::fs::write(p, t).unwrap();
+        };
+        let has = |p: &str| root.join(p).exists();
+        for f in ["game/bin/DCS.exe", "game/Mods/entry.lua", "sg/Logs/dcs.log", "sg2/Logs/dcs.log", "docs/a.txt"] {
+            put(f, "x");
+        }
+        let a_copy = |id: &str| {
+            let sg = |p: &str| format!("SG:Scripts/{id}/{p}");
+            let mut m = a_mod(id, "1", vec![Check { file: sg("a.lua"), contains: None, sha256_from: None, sha256_keys: vec![] }]);
+            (m.module, m.touches_dcs, m.guard, m.detect.present) = ("ALL".into(), false, vec![], vec![sg("a.lua")]);
+            m.runner = Runner::Copy {
+                copies: vec![catalog::CopyStep { from: "files".into(), to: format!("SG:Scripts/{id}") }],
+                remove: vec![format!("SG:Scripts/{id}"), format!("SG:Saves/{id}")],
+                update_remove: Some(vec![format!("SG:Scripts/{id}")]),
+            };
+            m
+        };
+        let mut cat = catalog::builtin();
+        cat.mods = vec![a_copy("one"), a_copy("two")];
+        let _ = state::dir();
+        put("appdata/HyperWestLauncher/catalog.json", &serde_json::to_string(&cat).unwrap());
+        for id in ["one", "two"] {
+            put(&format!("game/Mods/HyperWest Mods/packages/{id}/1/files/a.lua"), "mod");
+            put(&format!("game/Mods/HyperWest Mods/packages/{id}/1/.hw_ready"), "");
+            put(&format!("game/Mods/Scripts/{id}/a.lua"), "mod");
+        }
+        put("game/Mods/Saves/one/my.lua", "settings of the player");
+        let p = |s: &str| root.join(s).to_string_lossy().to_string();
+        let set = |sg: &str, mods: &str| state::Settings { dcs_path: p("game"), saved_games: p(sg), mods_base: p(mods), lang: "ru".into(), setup_done: true };
+        state::save_settings(&set("game/Mods", "game/Mods")).unwrap();
+        let mut st = state::State::default();
+        for id in ["one", "two"] {
+            st.installed.insert(id.into(), state::Installed { version: "1".into(), ..Default::default() });
+        }
+        state::save_state(&st).unwrap();
+
+        let app = tauri::test::mock_builder().manage(AppState { busy: Mutex::new(false), version_cache: Mutex::new(None) }).build(tauri::test::mock_context(tauri::test::noop_assets())).unwrap();
+        let app = app.handle();
+        let status = || build_overview(app).mods.iter().map(|m| m.status.clone()).collect::<Vec<_>>();
+        assert_eq!(build_overview(app).bad_paths, paths::Bad { dcs_path: "", saved_games: "game", mods_base: "ingame" });
+        assert!(do_action(app, &cat.mods[0], true, false, false).is_err(), "nothing is installed into a wrong folder");
+        assert!(do_move(app, set("game", "docs"), true).is_err(), "another wrong folder is refused");
+
+        assert_eq!(do_move(app, set("sg", "docs"), true).unwrap(), (vec![], vec![]));
+        assert!(!build_overview(app).bad_paths.any());
+        assert_eq!(status(), ["installed", "installed"]);
+        assert!(has("sg/Scripts/one/a.lua") && has("sg/Scripts/two/a.lua") && has("docs/HyperWest Mods/packages/one/1/files/a.lua"));
+        assert!(!has("game/Mods/Scripts/one") && !has("game/Mods/HyperWest Mods") && has("game/Mods/entry.lua"));
+        assert!(has("game/Mods/Saves/one/my.lua"), "the player's settings are not thrown away");
+
+        // a player with two Saved Games: without the tick the mods stay, and each folder remembers its own
+        do_move(app, set("sg2", "docs"), false).unwrap();
+        assert_eq!(status(), ["not_installed", "not_installed"]);
+        do_action(app, &cat.mods[1], true, false, false).unwrap();
+        assert_eq!(status(), ["not_installed", "installed"]);
+        do_move(app, set("sg", "docs"), false).unwrap();
+        assert_eq!(status(), ["installed", "installed"]);
+        assert_eq!(state::load_state().installed["one"].version, "1");
+
+        // a mod that cannot be put into the new place is named, the other one is moved
+        put("sg3/Logs/dcs.log", "x");
+        put("sg3/Scripts/one", "a file where the mod needs a folder");
+        let (failed, left) = do_move(app, set("sg3", "docs"), true).unwrap();
+        assert_eq!((failed.len(), left.len()), (1, 0));
+        assert_eq!(status()[1], "installed");
+        let _ = std::fs::remove_dir_all(&root);
     }
 }

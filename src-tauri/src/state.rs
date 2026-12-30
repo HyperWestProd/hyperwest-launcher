@@ -45,6 +45,9 @@ pub struct State {
     /// mod id -> what was installed and on which DCS version
     #[serde(default)]
     pub installed: BTreeMap<String, Installed>,
+    /// the same lists for the folders used before ("<dcs>|<saved games>"), see paths::switch
+    #[serde(default)]
+    pub places: BTreeMap<String, BTreeMap<String, Installed>>,
 }
 
 pub fn dir() -> PathBuf {
