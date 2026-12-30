@@ -18,6 +18,12 @@ The launcher updates itself (blue “Update launcher” banner).
 - Mods are published in [hyperwest-mods](https://github.com/HyperWestProd/hyperwest-mods); the launcher reads
   its `catalog.json`, downloads the zip into `<mods folder>\HyperWest Mods\packages\<mod>\<version>`,
   checks the sha256 and installs it.
+- One mod for several aircraft: give the mods of all aircraft the same `family` in `mod.json` (for example `ipad`), and the launcher
+  shows one line with a list of aircraft inside (`ui/planes.js`). Photos and texts of each aircraft: `ui/pages.js`, `mod: '<mod id>'`.
+- `safe.rs` — before a change the launcher copies every path of `guard` (`mod.json`), then checks the mod and its neighbours, and puts
+  everything back if something fails. `shared` lists big folders used by several mods: they are kept until the last of these mods is removed.
+  `src-tauri/known.json` holds `guard`, `shared` and the common family for mods published before these fields existed.
+  **A new mod with its own installer must list in `guard` everything its installer changes**, otherwise a failure cannot be taken back.
 - `cleanup.rs` — the “DCS cleanup” page: DCS shaders, NVIDIA DXCache, AMD DxCache, D3DSCache, DCS temp files, old logs, auto-recorded
   tracks (these go to the Recycle Bin). It only touches a fixed list of folders and never follows links.
 - Pull requests are tested on Windows (`test.yml`), nothing is published from them.

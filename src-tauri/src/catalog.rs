@@ -71,6 +71,22 @@ pub struct Mod {
     pub download: Option<Download>,
     pub runner: Runner,
     pub detect: Detect,
+    /// every file and folder the installer may change ("DCS:..." / "SG:..."): copied before, put back if it fails
+    #[serde(default)]
+    pub guard: Vec<String>,
+    /// big folders used by several mods (the satellite map): kept on an update and while another mod needs them
+    #[serde(default)]
+    pub shared: Vec<String>,
+}
+
+impl Mod {
+    /// what to copy before a change; a mod that is only copied lists all its paths in `remove` already
+    pub fn guarded(&self) -> Vec<String> {
+        match &self.runner {
+            Runner::Copy { remove, .. } if self.guard.is_empty() => remove.clone(),
+            _ => self.guard.clone(),
+        }
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -141,7 +157,41 @@ pub const CATALOG_URL: &str =
 
 /// Built into the .exe: used only when there is no internet and no saved copy.
 pub fn builtin() -> Catalog {
-    serde_json::from_str(include_str!("../catalog.json")).expect("catalog.json is broken")
+    complete(serde_json::from_str(include_str!("../catalog.json")).expect("catalog.json is broken"))
+}
+
+#[derive(Deserialize)]
+struct Known {
+    /// "a mod for one more aircraft" that used to be a line of its own -> the mod it belongs to
+    families: std::collections::BTreeMap<String, String>,
+    mods: std::collections::BTreeMap<String, KnownMod>,
+}
+#[derive(Deserialize)]
+struct KnownMod {
+    guard: Vec<String>,
+    #[serde(default)]
+    shared: Vec<String>,
+}
+
+/// Mods published before `guard`, `shared` and common families existed: adds what their catalog entry does not say yet.
+fn complete(mut cat: Catalog) -> Catalog {
+    let mut known: Known = serde_json::from_str(include_str!("../known.json")).expect("known.json is broken");
+    for m in &mut cat.mods {
+        if let Some(to) = known.families.get(&m.family) {
+            if cat.families.iter().any(|f| f.id == *to) {
+                m.family = to.clone();
+            }
+        }
+        if let Some(k) = known.mods.remove(&m.id) {
+            if m.guard.is_empty() {
+                m.guard = k.guard;
+            }
+            if m.shared.is_empty() {
+                m.shared = k.shared;
+            }
+        }
+    }
+    cat
 }
 
 fn cache_path() -> std::path::PathBuf {
@@ -153,6 +203,7 @@ pub fn load() -> Catalog {
     std::fs::read_to_string(cache_path())
         .ok()
         .and_then(|t| serde_json::from_str(&t).ok())
+        .map(complete)
         .unwrap_or_else(builtin)
 }
 
@@ -176,5 +227,44 @@ pub fn refresh() -> Result<Catalog, String> {
     let text = text.ok_or_else(|| crate::i18n::t("offline", &[&last]))?;
     let cat: Catalog = serde_json::from_str(&text).map_err(|e| crate::i18n::t("bad_catalog", &[&e.to_string()]))?;
     let _ = std::fs::write(cache_path(), &text);
-    Ok(cat)
+    Ok(complete(cat))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn aircraft_of_one_mod_stand_together() {
+        let mut cat = builtin();
+        let mut f = cat.families[0].clone();
+        f.id = "ipad-su27".into();
+        cat.families.push(f);
+        let mut m = cat.mods.iter().find(|m| m.id == "mig29-tablet").unwrap().clone();
+        m.id = "su27-tablet".into();
+        m.family = "ipad-su27".into();
+        (m.guard, m.shared) = (vec![], vec![]);
+        cat.mods.push(m);
+        let cat = complete(cat);
+        let get = |id: &str| cat.mods.iter().find(|m| m.id == id).unwrap();
+        assert_eq!(get("su27-tablet").family, "ipad");
+        // the satellite map is one folder for both tablets
+        assert!(get("su27-tablet").shared.contains(&get("mig29-tablet").shared[0]));
+    }
+
+    #[test]
+    fn every_known_path_is_allowed_and_no_shared_folder_is_copied() {
+        let known: Known = serde_json::from_str(include_str!("../known.json")).unwrap();
+        for (id, m) in &known.mods {
+            assert!(!m.guard.is_empty());
+            for p in m.guard.iter().chain(&m.shared) {
+                assert!(crate::safe::path_ok(p), "{id}: {p}");
+            }
+            assert!(m.shared.iter().all(|p| !m.guard.contains(p)));
+        }
+        for m in builtin().mods {
+            assert!(!m.guarded().is_empty(), "{}", m.id);
+            assert!(m.guarded().iter().all(|p| crate::safe::path_ok(p)), "{}", m.id);
+        }
+    }
 }
