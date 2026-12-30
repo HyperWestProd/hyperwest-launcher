@@ -24,12 +24,12 @@ async function call(cmd, args) {
 const ST = { installed: 'ok', update: 'up', broken: 'bad', not_installed: 'no', no_module: 'no', no_download: 'no', locked: 'no' };
 const pill = (s) => `<span class="pill ${ST[s]}">${esc(tr('st_' + s))}</span>`;
 const fam = (id) => ov.families.find((f) => f.id === id);
-const modsOf = (fid) => ov.mods.filter((m) => m.family === fid);
+const modsOf = (fid) => ov.mods.filter((m) => m.family === fid && (!only || page.name !== 'mods' || m.module === only || m.module === 'ALL'));
 const ICON_OF = { nvg: 'nvg', lights: 'lights', drone: 'drone' }; // these used to borrow an icon of another mod
 const iconKey = (f) => { const k = ICON_OF[f.id] || f.icon; return I[k] && C[k] ? k : 'ipad'; };
 const tint = (f) => { const [a, b] = C[iconKey(f)]; return `--c1:${a};--c2:${b}`; };
 const tile = (f, cls = '', size = 40) => `<span class="tile ${cls}" style="${tint(f)}">${I[iconKey(f)]('#fff', size)}</span>`;
-const info = (f) => { const p = PAGES[f.id]; return p ? p[LANG] || p.en : null; }; // our text about the mod, see pages.js
+const info = (f) => { const p = PAGES[f.key || f.id]; return p ? p[LANG] || p.en : null; }; // our text about the mod, see pages.js
 const famName = (f) => (info(f) ? info(f).name : f.name);
 const shortName = (f) => (info(f) && info(f).short) || famName(f); // where the aircraft is written next to it
 // size: '' full, '-m' for a card in the list (first CARD_SHOTS photos only), '-s' tiny
@@ -41,7 +41,7 @@ const slidePic = (fid, i, size = '') => `shots/${fid}-${slides(fid)[i]}${size}.w
 const slide1 = (fid, i, size) => slides(fid)[i] !== 'video' ? photo(fid, i - (PAGES[fid].video ? 1 : 0), size)
   : `<div class="ph vid" style="background-image:url('${slidePic(fid, i, '-s')}')"><img src="${slidePic(fid, i)}" alt=""><video muted loop playsinline preload="none" disablepictureinpicture data-vid="${fid}"></video><span class="vbadge">▶</span></div>`;
 const photo = (fid, i, size) => `<div class="ph" style="background-image:url('${shot(fid, i, '-s')}')"><img src="${shot(fid, i, size)}" alt="" decoding="async"></div>`;
-const plate = (m) => `<span class="mc">${m.module === 'ALL' ? I.any() : m.module === 'MiG-29' ? I.mig() : ''}${esc(m.module === 'ALL' ? m.module_name : m.module)}</span>`;
+const plate = (m) => `<span class="mc">${m.module === 'ALL' ? I.any() : ['MiG-29', 'Su-27'].includes(m.module) ? I.mig() : ''}${esc(planeName(m))}</span>`;
 const alphaTag = (cls = '') => `<span class="alpha ${cls}">ALPHA TEST</span>`; // a test version, "stage" in mod.json
 const isAlpha = (fid) => modsOf(fid).some((m) => m.stage === 'alpha');
 const NY = [11, 0].includes(new Date().getMonth()); // New Year look: December and January only
@@ -73,15 +73,20 @@ async function act(ids, action) {
   busy = ids.length > 1 ? 'all' : ids[0];
   openLog();
   render();
-  let err = null;
-  for (const id of ids) {
+  const bad = [];
+  let key = false;
+  for (const id of ids) { // a mod that fails is put back and does not stop the others
     try { ov = await call('run_action', { modId: id, action }); }
-    catch (e) { err = String(e); if (err !== KEY_REQUIRED) appendLog(err); break; }
+    catch (e) {
+      if (String(e) === KEY_REQUIRED) { key = true; break; }
+      appendLog(String(e));
+      bad.push(ids.length > 1 ? `${byId(id).title}: ${e}` : String(e));
+    }
   }
   busy = null;
   render();
-  if (err === KEY_REQUIRED) return keyThenRefresh();
-  toast(err ? err : action === 'uninstall' ? tr('t_removed') : tr('t_done'), !!err);
+  if (key) return keyThenRefresh();
+  toast(bad.length ? [...new Set(bad)].join(' ') : action === 'uninstall' ? tr('t_removed') : tr('t_done'), !!bad.length);
 }
 
 // the code was changed while the launcher was open
@@ -149,7 +154,9 @@ function appendLog(line) {
 $('logClose').onclick = () => $('logbox').classList.remove('open');
 if (T) {
   T.event.listen('log', (e) => appendLog(e.payload.line));
+  T.event.listen('stage', (e) => onStage(e.payload.mod, e.payload.stage));
   T.event.listen('progress', (e) => {
+    if (prog) return onStage(e.payload.mod, e.payload.pct);
     const l = $('log');
     const line = `… ${e.payload.pct}%`;
     const lines = l.textContent.split('\n');
@@ -200,7 +207,7 @@ function renderSide() {
     nav('updates', 'upd', tr('updates'), updN ? `<span class="b" style="background:var(--acc)">${updN}</span>` : '') +
     nav('cleanup', 'broom', tr('cleanup')) +
     `<div class="sh">${esc(tr('mods'))}</div>` +
-    ov.families.map((f) => `<button class="mini ${page.name === 'family' && page.id === f.id ? 'on' : ''}" style="${tint(f)}" data-fam="${esc(f.id)}">${tile(f, 'xs', 21)}${esc(famName(f))}</button>`).join('') +
+    ov.families.map((f) => `<button class="mini ${page.name === 'family' && page.id === f.id ? 'on' : ''}" style="${tint(f)}" data-fam="${esc(f.id)}">${tile(f, 'xs', 21)}${esc(famName(f))}${sideCount(f)}</button>`).join('') +
     `<div class="foot">${nav('settings', 'gear', tr('settings'))}Launcher ${esc(ov.launcher_version)}${lu && lu.available
       ? `<br><button class="btn s p" style="margin-top:8px;width:100%;justify-content:center" data-lupdate ${luBusy !== null ? 'disabled' : ''}>${luBusy !== null ? spinner + ' ' + luBusy + '%' : esc(tr('b_lu')) + ' ' + esc(lu.latest)}</button>`
       : ''}</div>`);
@@ -231,6 +238,7 @@ function patchBanner() {
 // State of a mod type and the one button that makes sense now.
 function famAction(f, size = 's') {
   const s = famState(f.id);
+  if (s.ms.length > 1) return multiAction(f, s, size);
   const ids = (arr) => esc(arr.map((m) => m.id).join(','));
   const isBusy = s.ms.some((m) => m.id === busy) || busy === 'all';
   const dis = busy ? 'disabled' : '';
@@ -247,12 +255,12 @@ function famAction(f, size = 's') {
 const CARD_SHOTS = 6; // photos a card in the list turns over under the mouse
 
 function familyCard(f) {
-  const ms = modsOf(f.id), a = famAction(f), one = ms.length === 1 ? ms[0] : null, t = info(f);
+  const ms = modsOf(f.id), a = famAction(f), one = ms.length === 1 ? ms[0] : null, t = info(f), k = (one && pageKey(one)) || f.id; // with one aircraft chosen: its photos
   const ver = one ? (one.status === 'update' ? `${esc(one.installed_version)} → ${esc(one.version)}` : 'v' + esc(one.version)) : '';
-  const cover = t ? `${photo(f.id, 0, '-m')}<div class="dots">${PAGES[f.id].shots.slice(0, CARD_SHOTS).map((_, i) => `<i class="${i ? '' : 'on'}"></i>`).join('')}</div>` : `<span class="noimg">${I[iconKey(f)]('#fff', 96)}${isAlpha(f.id) ? alphaTag('l') : ''}</span>`;
-  return `<div class="card" style="${tint(f)}" data-fam="${esc(f.id)}"><div class="cover">${cover}<div class="mods">${ms.map(plate).join('')}${t && isAlpha(f.id) ? alphaTag('m') : ''}</div></div>
+  const cover = t ? `${photo(k, 0, '-m')}<div class="dots">${PAGES[k].shots.slice(0, CARD_SHOTS).map((_, i) => `<i class="${i ? '' : 'on'}"></i>`).join('')}</div>` : `<span class="noimg">${I[iconKey(f)]('#fff', 96)}${isAlpha(f.id) ? alphaTag('l') : ''}</span>`;
+  return `<div class="card" style="${tint(f)}" data-fam="${esc(f.id)}" data-key="${esc(k)}"><div class="cover">${cover}<div class="mods">${plates(ms)}${t && ms.length === 1 && isAlpha(f.id) ? alphaTag('m') : ''}</div></div>
     <div class="in"><div class="top">${tile(f)}<div><button class="nm" data-fam="${esc(f.id)}">${esc(famName(f))}</button><div class="ds">${esc(f.desc)}</div></div></div>
-    <div class="bot"><div class="row">${a.st}<span class="ver">${ver}</span></div>${a.btn}</div></div></div>`;
+    <div class="bot"><div class="row">${a.st}<span class="ver">${ver}</span></div>${a.btn}</div></div>${openG === f.id && ms.length > 1 ? cardPanel(f) : ''}</div>`;
 }
 
 // A string of lights under the title bar.
@@ -277,7 +285,7 @@ const flagships = () => Object.keys(PAGES).map(fam).filter(Boolean);
 
 function heroText() {
   const f = fam(feat), a = famAction(f, 'l');
-  return `<div class="mods">${modsOf(f.id).map(plate).join('')}${isAlpha(f.id) ? alphaTag('m') : ''}${a.st}</div><h1>${esc(info(f).hero)}</h1><p>${esc(info(f).lead)}</p>
+  return `<div class="mods">${plates(modsOf(f.id))}${modsOf(f.id).length === 1 && isAlpha(f.id) ? alphaTag('m') : ''}${a.st}</div><h1>${esc(info(f).hero)}</h1><p>${esc(info(f).lead)}</p>
     <div class="row">${a.open ? '' : a.btn}<button class="btn l glass" data-fam="${esc(f.id)}">${esc(tr('b_more'))}</button></div>`;
 }
 
@@ -289,7 +297,7 @@ function pageHome() {
   const head = `<div class="hello"><b>${esc(tr(NY ? 'hello_ny' : 'hello'))}</b><span>${esc(tr('avail', avail))} · ${esc(tr('installed_n', inst))}</span></div>${launcherBanner()}${patchBanner()}`;
   if (!feat) return `${head}<div class="grid">${ov.families.map(familyCard).join('')}</div>`;
   return `${head}<div class="hero" id="hero">${heroText()}</div>
-    <div class="flags${fl.length > 5 ? ' many' : ''}">${fl.map((f) => `<button class="fcard ${f.id === feat ? 'on' : ''}" style="${tint(f)}" data-fam="${esc(f.id)}" data-feat="${esc(f.id)}">${tile(f)}<span class="ft"><b>${esc(shortName(f))}</b><small>${esc(modsOf(f.id).map((m) => (m.module === 'ALL' ? m.module_name : m.module)).join(', '))}</small></span></button>`).join('')}</div>`;
+    <div class="flags${fl.length > 5 ? ' many' : ''}">${fl.map((f) => `<button class="fcard ${f.id === feat ? 'on' : ''}" style="${tint(f)}" data-fam="${esc(f.id)}" data-feat="${esc(f.id)}">${tile(f)}<span class="ft"><b>${esc(shortName(f))}</b><small>${esc(whereShort(f.id))}</small></span></button>`).join('')}</div>`;
 }
 
 // The picture behind the home screen. It lives outside the page, so drawing the page again does not make it blink.
@@ -335,7 +343,7 @@ document.addEventListener('pointerover', (ev) => {
 document.addEventListener('focusin', showFeat);
 
 function pageMods() {
-  return `<h1>${esc(tr('all_mods'))}</h1><div class="sub">${esc(tr('mods_sub'))}</div><div class="grid">${ov.families.map(familyCard).join('')}</div>`;
+  return `<h1>${esc(tr('all_mods'))}</h1><div class="sub">${esc(tr('mods_sub'))}</div>${planeFilter()}<div class="grid">${ov.families.filter((f) => modsOf(f.id).length).map(familyCard).join('')}</div>`;
 }
 
 function modRow(m, showTitle) {
@@ -388,6 +396,7 @@ const BACK = { home: 'home', mods: 'all_mods', mymods: 'mymods', updates: 'updat
 function pageFamily(fid) {
   const f = fam(fid);
   if (!f) return pageHome();
+  if (modsOf(fid).length > 1) return pageMulti(f);
   const ms = modsOf(fid), m0 = ms[0], p = PAGES[fid];
   const touches = ms.some((m) => m.touches_dcs);
   const kv = (k, v) => `<div class="kv">${esc(k)}<b>${v}</b></div>`;
@@ -408,7 +417,7 @@ function pageFamily(fid) {
 }
 
 function renderBig() {
-  return `<div class="lightbox" role="dialog" aria-modal="true" data-bigclose><div class="stage">${slide1(page.id, view.shot)}</div>
+  return `<div class="lightbox" role="dialog" aria-modal="true" data-bigclose><div class="stage">${slide1(curKey(), view.shot)}</div>
     <button class="ar l" data-step="-1" aria-label="${esc(tr('b_prev'))}">${I.left('#fff', 24)}</button><button class="ar r" data-step="1" aria-label="${esc(tr('b_next'))}">${I.right('#fff', 24)}</button>
     <button class="ar x" data-bigclose aria-label="${esc(tr('hide'))}">${I.cross('#fff')}</button></div>`;
 }
@@ -479,7 +488,7 @@ function slide(stage, fid, i, dir, size, make = slide1) { // make: slide1 on the
 }
 
 function setShot(n, dir) {
-  const id = page.id, all = slides(id).length;
+  const id = curKey(), all = slides(id).length;
   const i = view.shot = (n + all) % all;
   document.querySelectorAll('.main:not(.ghost) .shot .full,.lightbox .stage').forEach((x) => slide(x, id, i, dir));
   document.querySelector('.cnt').textContent = `${i + 1} / ${all}`;
@@ -552,9 +561,11 @@ const cardOf = (id) => { // the card of a mod on this screen, or its line in the
 function openMod(id, el) {
   if (page.name === 'family' && page.id === id) return;
   const from = page.name === 'family' ? view.from : BACK[page.name] ? page.name : 'mods';
+  const mod = firstMod(id);
   turnPage(true, () => el.closest('.card,.fcard,.mini') || cardOf(id), () => {
     page = { name: 'family', id };
-    view = { tab: 0, shot: 0, big: false, from };
+    view = { tab: 0, shot: 0, big: false, from, mod };
+    if (!busy) { openG = ''; pick = redoSet(id); result = null; }
     if (!(wiz && wiz.first)) wiz = null;
     render();
   });
@@ -563,6 +574,7 @@ function openMod(id, el) {
 
 function closeMod() {
   const id = page.id;
+  if (!busy) result = null;
   if (view.from === 'home' && PAGES[id]) feat = id;
   turnPage(false, () => cardOf(id), () => { page = { name: view.from }; render(); });
 }
@@ -597,9 +609,10 @@ document.addEventListener('click', (ev) => {
   else setBig('big' in d);
 });
 document.addEventListener('keydown', (ev) => {
+  if (ask) { if (ev.key === 'Escape') { ask = null; render(); } return; }
   if (page.name !== 'family' || gate || ev.target.closest('input,select')) return;
   if (ev.key === 'Escape') return view.big ? setBig(false) : closeMod();
-  if (!PAGES[page.id]) return;
+  if (!PAGES[curKey()]) return;
   if (ev.key === 'ArrowLeft') stepShot(-1);
   if (ev.key === 'ArrowRight') stepShot(1);
 });
@@ -607,7 +620,7 @@ document.addEventListener('keydown', (ev) => {
 // A card in the list turns its photos over while the mouse is on it.
 let flip = null; // { card, i, timer }
 function flipTo(card, i, dir) {
-  slide(card.querySelector('.cover'), card.dataset.fam, i, dir, '-m', photo);
+  slide(card.querySelector('.cover'), card.dataset.key, i, dir, '-m', photo);
   card.querySelectorAll('.dots i').forEach((x, n) => x.classList.toggle('on', n === i));
 }
 function flipStop() {
@@ -621,8 +634,8 @@ document.addEventListener('pointerover', (ev) => {
   const card = ev.target.closest && ev.target.closest('.main:not(.ghost) .card');
   if (flip && flip.card === card) return;
   flipStop();
-  if (!card || calm.matches || !PAGES[card.dataset.fam]) return;
-  const id = card.dataset.fam, n = Math.min(CARD_SHOTS, PAGES[id].shots.length);
+  if (!card || calm.matches || !PAGES[card.dataset.key]) return;
+  const id = card.dataset.key, n = Math.min(CARD_SHOTS, PAGES[id].shots.length);
   warm(shot(id, 0)); // the page may be opened next
   warm(shot(id, 1, '-m'));
   const f = flip = { card, i: 0 };
@@ -641,7 +654,7 @@ function pageMyMods() {
   const ms = ov.mods.filter(isInst);
   return `<h1>${esc(tr('my_t'))}</h1><div class="sub">${esc(ms.length ? tr('my_some') : tr('my_none'))}</div>
     ${patchBanner()}
-    <div class="list" style="margin-top:22px">${ms.map((m) => modRow(m, true)).join('')}</div>`;
+    ${groups()}`;
 }
 
 function pageUpdates() {
@@ -652,7 +665,7 @@ function pageUpdates() {
       <button class="btn" data-check ${busy ? 'disabled' : ''}>${I.upd('#EEF2F8')}${esc(tr('b_check'))}</button>
       ${ms.length ? `<button class="btn p" data-act="install" data-ids="${esc(ms.map((m) => m.id).join(','))}" ${busy ? 'disabled' : ''}>${esc(tr('b_update_all', ms.length))}</button>` : ''}
     </div>
-    <div class="list" style="margin-top:22px">${ms.map((m) => modRow(m, true)).join('')}</div>`;
+    ${groups()}`;
 }
 
 // ------------------------------------------------------------ DCS cleanup
@@ -854,7 +867,8 @@ function overHtml() {
   if (gate) return renderGate();
   if (boot) return renderBoot();
   if (wiz && wiz.first) return renderWizard();
-  if (page.name === 'family' && view.big && PAGES[page.id]) return renderBig();
+  if (page.name === 'family' && view.big && PAGES[curKey()]) return renderBig();
+  if (ask) return renderRemove();
   return page.name === 'cleanup' && cl.ask ? renderAsk() : '';
 }
 
@@ -912,9 +926,12 @@ document.addEventListener('input', async (ev) => {
 document.addEventListener('click', async (ev) => {
   const el = ev.target.closest('[data-act],[data-go],[data-fam],[data-reinstall],[data-save],[data-browse],[data-open],[data-check],[data-lupdate],[data-lcheck],[data-lang],[data-wnext],[data-wback],[data-wfinish]');
   if (!el || el.disabled) return;
+  const own = ev.target.closest('[data-stop],[data-gopen]'); // a list on a card: a click in it does not open the card
+  if (own && !own.contains(el)) return;
   ev.stopPropagation();
   const d = el.dataset;
   if (d.lang) return setLang(d.lang);
+  if (d.act === 'uninstall') { ask = d.ids.split(','); return render(); }
   if (d.act) return act(d.ids.split(','), d.act);
   if (el.hasAttribute('data-reinstall')) return reinstallAll();
   if (el.hasAttribute('data-check')) return checkUpdates(true);
@@ -922,7 +939,7 @@ document.addEventListener('click', async (ev) => {
   if (el.hasAttribute('data-lupdate')) return updateLauncher();
   if (el.hasAttribute('data-wnext')) { wiz.step++; return render(); }
   if (el.hasAttribute('data-wback')) { wiz.step--; return render(); }
-  if (d.go) { if (motion) motion(); page = { name: d.go }; if (!(wiz && wiz.first)) wiz = null; if (d.go === 'cleanup') { if (cl) { cl.ask = false; cl.done = null; } clLoad(); } if (d.go === 'settings') loadStats(); return render(); }
+  if (d.go) { if (!busy) openG = ''; if (motion) motion(); page = { name: d.go }; if (!(wiz && wiz.first)) wiz = null; if (d.go === 'cleanup') { if (cl) { cl.ask = false; cl.done = null; } clLoad(); } if (d.go === 'settings') loadStats(); return render(); }
   if (d.fam) return openMod(d.fam, el);
   if (d.open) return call('open_path', { path: d.open }).catch((e) => toast(String(e), true));
   if (d.browse) {
@@ -1068,14 +1085,18 @@ function demo(cmd, args) {
     mods_dir: 'D:\\Games\\HyperWest Mods', catalog_error: '', launcher_version: '0.3.7', repo_url: 'https://github.com/HyperWestProd/hyperwest-mods',
     families: [['ipad', 'iPad', 'ipad', 'Планшет в кабине: оружие, карта, чек-листы'], ['map', 'Карта', 'map', 'Лёгкая карта вместо F10: монитор и VR, любой модуль'], ['nvg', 'ПНВ', 'hud', 'Очки ночного видения'],
       ['lights', 'Гирлянда', 'fps', 'Новогодняя гирлянда на самолёт'], ['drone', 'Дроны', 'pylon', 'Shahed-238 под управлением ИИ для своих миссий']].map(([id, name, icon, desc]) => ({ id, name, icon, desc })),
-    mods: [['mig29-tablet', 'ipad', 'MiG-29', 'iPad для МиГ-29А', '5.11', 'installed', 'v5.11: логотип и экран блокировки при включении, шторка с часами, погодой и календарём, скруглённые углы экрана.'],
+    // #many in the address: how it looks when there are tablets for many aircraft
+    mods: [['mig29-tablet', 'ipad', 'MiG-29', 'iPad для МиГ-29А', '6.0.2', 'update', 'v6.0.2: все страницы нарисованы заново в стиле iPad, три темы, ровные края без лесенок.'],
+      ['su27-tablet', 'ipad', 'Su-27', 'iPad для Су-27', '2.3', 'update', 'v2.3: все страницы нарисованы заново в стиле iPad, три темы.'],
+      ...(location.hash.includes('many') ? [['f15-tablet', 'ipad', 'F-15C', 'iPad для F-15C', '1.0', 'not_installed', ''], ['su25-tablet', 'ipad', 'Su-25', 'iPad для Су-25', '1.0', 'broken', ''], ['mi24-tablet', 'ipad', 'Mi-24P', 'iPad для Ми-24П', '3.4', 'installed', ''], ['ah64d-tablet', 'ipad', 'AH-64D', 'iPad для AH-64D', '21', 'no_module', ''], ['su33-tablet', 'ipad', 'Su-33', 'iPad для Су-33', '1.0', 'locked', '']] : []),
       ['litemap', 'map', 'ALL', 'LiteMap (PvE)', '0.45', location.hash.includes('upd') ? 'update' : 'installed', 'LiteMap 0.45, сборка PvE.'],
       ['mig29-nvg', 'nvg', 'MiG-29', 'ПНВ для МиГ-29А', '0.12', 'update', 'v0.12: очки и свет линз передаются друзьям по-новому и уживаются с гирляндой 0.4.'],
-      ['mig29-lights', 'lights', 'MiG-29', 'Новогодняя гирлянда для МиГ-29А', '0.4', 'not_installed', 'v0.4: гирлянда работает вместе с очками ПНВ 0.12, старые огни заменяются сами.'],
+      ['mig29-lights', 'lights', 'MiG-29', 'Новогодняя гирлянда для МиГ-29А', '0.4', 'installed', 'v0.4: гирлянда работает вместе с очками ПНВ 0.12, старые огни заменяются сами.'],
+      ['su27-lights', 'lights', 'Su-27', 'Новогодняя гирлянда для Су-27', '0.4', 'not_installed', 'v0.4: первая пробная версия (ALPHA TEST), 333 лампочки.'],
       ['shahed-238-ai', 'drone', 'ALL', 'Shahed-238 (дрон ИИ)', '0.9.8', 'not_installed', 'v0.9.8: дрон для своих миссий.']].map(([id, family, module, title, version, status, changelog]) => ({
-      id, family, module, title, version, status, changelog, module_name: module === 'ALL' ? 'Любой модуль' : 'МиГ-29А', touches_dcs: module !== 'ALL', author: family === 'drone' ? 'HyperWest Mods, 3D: TPG' : '',
+      id, family, module, title, version, status, changelog, stage: module === 'Su-27' ? 'alpha' : '', module_name: { ALL: 'Любой модуль', 'MiG-29': 'МиГ-29А', 'Su-27': 'Су-27 (Flaming Cliffs)', 'Su-25': 'Су-25', 'Su-33': 'Су-33', 'Mi-24P': 'Ми-24П' }[module] || module, touches_dcs: module !== 'ALL', author: family === 'drone' ? 'HyperWest Mods, 3D: TPG' : '',
       guide: family === 'drone' ? 'Дрон Shahed-238 (Geran-3) как настоящий самолёт под управлением ИИ, а не ракета. Работает в любой миссии и на любой карте, скрипты не нужны.\nАВТОРЫ\n• 3D-модель и текстуры дрона сделаны не нами. Их автор TPG (TheProperGrip). Спасибо ему за модель!\n• Всё остальное в этом моде сделал HyperWest Mods.' : '',
-      installed_version: status === 'update' ? '0.11' : version, installed_dcs_version: '2.9.22.1234', package_dir: '', source_url: '', download_size: 4100000 })),
+      installed_version: status === 'not_installed' ? '' : status === 'update' ? '0.11' : version, installed_dcs_version: '2.9.22.1234', package_dir: '', source_url: '', download_size: 4100000 })),
     patch: { changed: false, from: '', to: '2.9.22.1234', broken: 0 },
   };
   if (cmd === 'key_ok') return Promise.resolve(!location.hash.includes('key'));
@@ -1093,10 +1114,13 @@ function demo(cmd, args) {
     return demo('cleanup_info').then((i) => { const sum = (f) => i.items.filter((x) => args.ids.includes(x.id) && f(x)).reduce((a, x) => a + x.size, 0);
       const r = { freed: sum((x) => x.id !== 'tracks'), binned: args.ids.includes('tracks') ? 9e8 : 0, skipped: 0, no_bin: false }; args.ids.forEach((x) => demo.cleaned.add(x)); return r; });
   }
-  if (cmd === 'run_action') return new Promise((r) => setTimeout(() => {
-    const m = d.mods.find((x) => x.id === args.modId);
-    m.status = args.action === 'uninstall' ? 'not_installed' : 'installed'; m.installed_version = m.version;
-    r(d);
-  }, 1500));
+  if (cmd === 'run_action') return (async () => {
+    const wait = (ms) => new Promise((r) => setTimeout(r, ms)), gone = args.action === 'uninstall', m = d.mods.find((x) => x.id === args.modId);
+    if (!gone) for (let k = 0; k <= 100; k += 20) { onStage(m.id, k); await wait(60); }
+    for (const x of ['copy', gone ? 'remove' : 'install', 'check']) { onStage(m.id, x); await wait(300); }
+    if (location.hash.includes('fail') && m.module === 'Su-27') { onStage(m.id, 'back'); await wait(400); throw 'Мод не прошёл проверку после установки. Всё возвращено как было.'; }
+    m.status = gone ? 'not_installed' : 'installed'; m.installed_version = gone ? '' : m.version;
+    return d;
+  })();
   return Promise.resolve(d);
 }

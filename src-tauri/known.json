@@ -1,0 +1,73 @@
+{
+  "families": { "ipad-su27": "ipad", "lights-su27": "lights" },
+  "mods": {
+    "mig29-tablet": {
+      "guard": [
+        "DCS:Mods\\aircraft\\MiG-29-Fulcrum\\Cockpit\\Scripts\\devices.lua",
+        "DCS:Mods\\aircraft\\MiG-29-Fulcrum\\Cockpit\\Scripts\\device_init.lua",
+        "DCS:Mods\\aircraft\\MiG-29-Fulcrum\\Cockpit\\Scripts\\materials.lua",
+        "DCS:Mods\\aircraft\\MiG-29-Fulcrum\\Cockpit\\Scripts\\clickabledata.lua",
+        "DCS:Mods\\aircraft\\MiG-29-Fulcrum\\Cockpit\\Scripts\\MiG29Tablet",
+        "DCS:Mods\\aircraft\\MiG-29-Fulcrum\\Cockpit\\Shape\\Cockpit_MiG-29A-Fulcrum.EDM",
+        "DCS:Mods\\aircraft\\MiG-29-Fulcrum\\Input\\MiG-29-Fulcrum\\keyboard\\default.lua",
+        "DCS:Mods\\aircraft\\MiG-29-Fulcrum\\Input\\MiG-29-Fulcrum\\joystick\\default.lua",
+        "SG:Mods\\tech\\MiG29Tablet",
+        "SG:Scripts\\Export.lua",
+        "SG:Scripts\\MiG29TabletExport.lua",
+        "SG:Scripts\\Hooks\\MiG29TabletHook.lua"
+      ],
+      "shared": ["DCS:Mods\\aircraft\\MiG-29-Fulcrum\\Cockpit\\Scripts\\MiG29Tablet_sat"]
+    },
+    "su27-tablet": {
+      "guard": [
+        "DCS:Mods\\aircraft\\Su-27\\Input\\su-27\\keyboard\\default.lua",
+        "DCS:Mods\\aircraft\\Su-27\\Input\\su-27\\joystick\\default.lua",
+        "SG:Mods\\tech\\SU27Tablet",
+        "SG:Scripts\\Export.lua",
+        "SG:Scripts\\SU27TabletExport.lua",
+        "SG:Scripts\\Hooks\\SU27TabletHook.lua"
+      ],
+      "shared": [
+        "DCS:Mods\\aircraft\\MiG-29-Fulcrum\\Cockpit\\Scripts\\MiG29Tablet_sat",
+        "SG:SU27Tablet\\sat"
+      ]
+    },
+    "mig29-nvg": {
+      "guard": [
+        "DCS:Mods\\aircraft\\MiG-29-Fulcrum\\Cockpit\\Scripts\\devices.lua",
+        "DCS:Mods\\aircraft\\MiG-29-Fulcrum\\Cockpit\\Scripts\\device_init.lua",
+        "DCS:Mods\\aircraft\\MiG-29-Fulcrum\\Cockpit\\Scripts\\MiG29NVG",
+        "DCS:Mods\\aircraft\\MiG-29-Fulcrum\\Input\\MiG-29-Fulcrum\\keyboard\\default.lua",
+        "DCS:Mods\\aircraft\\MiG-29-Fulcrum\\Input\\MiG-29-Fulcrum\\joystick\\default.lua",
+        "DCS:CoreMods\\aircraft\\MiG-29-Fulcrum\\Shapes\\mig-29-fulcrum.edm",
+        "DCS:Bazar\\shaders\\PostEffects\\nvd_hdr.fx",
+        "SG:Mods\\tech\\MiG29NVG"
+      ]
+    },
+    "mig29-lights": {
+      "guard": [
+        "DCS:Mods\\aircraft\\MiG-29-Fulcrum\\Cockpit\\Scripts\\devices.lua",
+        "DCS:Mods\\aircraft\\MiG-29-Fulcrum\\Cockpit\\Scripts\\device_init.lua",
+        "DCS:Mods\\aircraft\\MiG-29-Fulcrum\\Cockpit\\Scripts\\MiG29Lights",
+        "DCS:Mods\\aircraft\\MiG-29-Fulcrum\\Input\\MiG-29-Fulcrum\\keyboard\\default.lua",
+        "DCS:Mods\\aircraft\\MiG-29-Fulcrum\\Input\\MiG-29-Fulcrum\\joystick\\default.lua",
+        "DCS:CoreMods\\aircraft\\MiG-29-Fulcrum\\Shapes\\mig-29-fulcrum.edm",
+        "DCS:CoreMods\\aircraft\\MiG-29-Fulcrum\\Shapes\\mig-29-fulcrum_lod1.edm",
+        "DCS:CoreMods\\aircraft\\MiG-29-Fulcrum\\Shapes\\mig-29-fulcrum_lod2.EDM",
+        "SG:Mods\\tech\\MiG29Lights",
+        "SG:_Backups\\MiG29Lights\\package"
+      ]
+    },
+    "su27-lights": {
+      "guard": [
+        "DCS:Mods\\aircraft\\Su-27\\Input\\su-27\\keyboard\\default.lua",
+        "DCS:Mods\\aircraft\\Su-27\\Input\\su-27\\joystick\\default.lua",
+        "DCS:Bazar\\World\\Shapes\\su-27.edm",
+        "DCS:Bazar\\World\\Shapes\\su-27_lod1.edm",
+        "DCS:Bazar\\World\\Shapes\\su-27_lod2.EDM",
+        "DCS:Bazar\\World\\Shapes\\su-27_lod3.edm",
+        "SG:Mods\\tech\\SU27Lights"
+      ]
+    }
+  }
+}

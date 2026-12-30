@@ -6,6 +6,7 @@ mod cleanup;
 mod env;
 mod i18n;
 mod net;
+mod safe;
 mod state;
 mod updater;
 
@@ -66,6 +67,11 @@ fn sha256_file(p: &Path) -> Option<String> {
 }
 
 fn check_passes(ctx: &Ctx, m: &Mod, c: &Check) -> bool {
+    check_passes_in(ctx, m, c, &ctx.mod_dir(m))
+}
+
+/// The same check with the package folder given: right after an install the log still names the old version.
+fn check_passes_in(ctx: &Ctx, m: &Mod, c: &Check, dir: &Path) -> bool {
     let f = ctx.resolve(&c.file, m);
     if !f.exists() {
         return false;
@@ -77,7 +83,7 @@ fn check_passes(ctx: &Ctx, m: &Mod, c: &Check) -> bool {
         }
     }
     if let Some(from) = &c.sha256_from {
-        let json = std::fs::read_to_string(ctx.resolve(from, m))
+        let json = std::fs::read_to_string(from.strip_prefix("MOD:").map(|r| dir.join(r)).unwrap_or_else(|| ctx.resolve(from, m)))
             .ok()
             .and_then(|t| serde_json::from_str::<serde_json::Value>(t.trim_start_matches('\u{feff}')).ok());
         // the package is not downloaded (mod was installed by hand): cannot check the model, trust the rest
@@ -449,31 +455,83 @@ fn do_action(app: &AppHandle, m: &Mod, install: bool) -> Result<(), String> {
     if m.touches_dcs && !env::is_dcs_dir(&ctx.dcs) {
         return Err(t("no_dcs", &[]));
     }
+    if let Some(bad) = m.guarded().iter().chain(&m.shared).find(|p| !safe::path_ok(p)) {
+        return Err(t("bad_catalog", &[bad]));
+    }
     let title = pick(&m.title_i18n, &m.title);
     let rec = state::load_state().installed.get(&m.id).cloned();
     let old_dir = rec.as_ref().map(|r| net::package_dir(&m.id, &r.version)).filter(|d| net::is_ready(d));
-    if install {
-        log(app, &m.id, &t("hdr_install", &[&title, &m.version]));
-        let dir = get_package(app, m)?;
-        // update: take the old version off first, so no old files stay behind
-        if let (Some(r), Some(od)) = (&rec, &old_dir) {
-            if r.version != m.version {
-                log(app, &m.id, &t("old_off", &[&r.version]));
-                if let Err(e) = run_runner(app, &ctx, m, od, false, true) {
-                    log(app, &m.id, &t("old_off_fail", &[&e]));
+    log(app, &m.id, &if install { t("hdr_install", &[&title, &m.version]) } else { t("hdr_remove", &[&title]) });
+    // everything is downloaded before anything is touched
+    let dir = match (install, &old_dir) {
+        (false, Some(d)) => d.clone(),
+        _ => get_package(app, m)?,
+    };
+
+    stage(app, m, "copy");
+    let cat = catalog::load();
+    let shared: Vec<PathBuf> = m.shared.iter().map(|p| ctx.resolve(p, m)).collect();
+    shared.iter().for_each(|p| safe::unhold(p));
+    let paths: Vec<PathBuf> = m.guarded().iter().map(|p| ctx.resolve(p, m)).collect();
+    let snap = safe::Snapshot::take(&s.mods_dir().join("snapshots").join(&m.id), &paths).map_err(|e| t("no_copy", &[&e]))?;
+    let healthy = working_mods(&ctx, &cat, &m.id);
+
+    let changed = (|| {
+        stage(app, m, if install { "install" } else { "remove" });
+        if install {
+            // update: take the old version off first, so no old files stay behind
+            if let (Some(r), Some(od)) = (&rec, &old_dir) {
+                if r.version != m.version {
+                    let _hold = safe::Hold::new(shared.clone());
+                    log(app, &m.id, &t("old_off", &[&r.version]));
+                    if let Err(e) = run_runner(app, &ctx, m, od, false, true) {
+                        log(app, &m.id, &t("old_off_fail", &[&e]));
+                    }
                 }
             }
+            run_runner(app, &ctx, m, &dir, true, false)?;
+        } else {
+            let needed = m.shared.iter().zip(&shared).filter(|(p, _)| used_by_others(&ctx, &cat, m, p)).map(|(_, p)| p.clone()).collect();
+            let _hold = safe::Hold::new(needed);
+            run_runner(app, &ctx, m, &dir, false, false)?;
         }
-        {}
-        run_runner(app, &ctx, m, &dir, true, false)?;
-    } else {
-        log(app, &m.id, &t("hdr_remove", &[&title]));
-        let dir = match old_dir {
-            Some(d) => d,
-            None => get_package(app, m)?,
-        };
-        run_runner(app, &ctx, m, &dir, false, false)?;
+        stage(app, m, "check");
+        if install && !m.detect.ok.iter().all(|c| check_passes_in(&ctx, m, c, &dir)) {
+            return Err(t("check_failed", &[]));
+        }
+        let now = working_mods(&ctx, &cat, &m.id);
+        match healthy.iter().find(|id| !now.contains(id)) {
+            Some(id) => Err(t("hurts_other", &[&cat.mods.iter().find(|x| x.id == *id).map(|x| pick(&x.title_i18n, &x.title)).unwrap_or_default()])),
+            None => Ok(()),
+        }
+    })();
+    if let Err(e) = changed {
+        if paths.is_empty() {
+            snap.forget();
+            return Err(e);
+        }
+        stage(app, m, "back");
+        return Err(match snap.restore() {
+            Ok(()) => {
+                snap.forget();
+                t("taken_back", &[&e])
+            }
+            Err(r) => {
+                log(app, &m.id, &t("err", &[&r]));
+                t("not_taken_back", &[&e])
+            }
+        });
     }
+    snap.forget();
+    if !install {
+        // the last mod that used the shared folder is gone
+        for (p, full) in m.shared.iter().zip(&shared) {
+            if !used_by_others(&ctx, &cat, m, p) {
+                let _ = safe::remove(full);
+            }
+        }
+    }
+
     let mut st = state::load_state();
     if install {
         let (ver, _) = if env::is_dcs_dir(&ctx.dcs) { cached_version(app, &ctx.dcs) } else { (String::new(), String::new()) };
@@ -484,6 +542,22 @@ fn do_action(app: &AppHandle, m: &Mod, install: bool) -> Result<(), String> {
     state::save_state(&st)?;
     log(app, &m.id, &t("done", &[]));
     Ok(())
+}
+
+/// What is going on with a mod right now: copy | install | remove | check | back (put back after a failure).
+fn stage(app: &AppHandle, m: &Mod, name: &str) {
+    let _ = app.emit("stage", serde_json::json!({ "mod": m.id, "stage": name }));
+}
+
+/// Ids of the other mods that work now. A change that breaks one of them is taken back.
+fn working_mods(ctx: &Ctx, cat: &Catalog, except: &str) -> Vec<String> {
+    let works = |m: &&Mod| m.id != except && !m.detect.ok.is_empty() && m.detect.ok.iter().all(|c| check_passes(ctx, m, c));
+    cat.mods.iter().filter(works).map(|m| m.id.clone()).collect()
+}
+
+/// Is another installed mod using the same shared folder?
+fn used_by_others(ctx: &Ctx, cat: &Catalog, m: &Mod, path: &str) -> bool {
+    cat.mods.iter().any(|o| o.id != m.id && o.shared.iter().any(|p| p.eq_ignore_ascii_case(path)) && o.detect.present.iter().any(|p| ctx.resolve(p, o).exists()))
 }
 
 struct BusyGuard<'a>(&'a Mutex<bool>);

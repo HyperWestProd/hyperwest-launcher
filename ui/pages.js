@@ -1,9 +1,10 @@
-// What the pages of our main mods show: screenshots, description, tips and keys. Files: shots/<family>-<n>.webp, small ones end with -s.
+// What the pages of our main mods show: screenshots, description, tips and keys. Files: shots/<name>-<n>.webp, small ones end with -s.
+// A mod for several aircraft has a page for each of them: `mod` is the id of the mod in the catalog.
 // Order of the keys = order of the mods on the home screen. shots[0] is the cover, bg is the picture behind the home screen.
 const FC = { ru: 'Не подходит, нужен полный модуль МиГ-29А', uk: 'Не підходить, потрібен повний модуль МіГ-29А', en: 'Not supported, the full MiG-29A module is needed' };
 const PAGES = {
   lights: {
-    bg: 9, shots: [9, 13, 4, 2, 1, 10, 7, 8, 3, 5, 6, 11, 12], fc: true,
+    mod: 'mig29-lights', bg: 9, shots: [9, 13, 4, 2, 1, 10, 7, 8, 3, 5, 6, 11, 12], fc: true,
     ru: { name: 'Гирлянда', hero: 'Новогодняя гирлянда', lead: '254 огня на крыльях, килях, спине и вокруг кабины.',
       about: ['Одна кнопка, и МиГ-29 летит в новогодних огнях. Выключил, и на самолёте ничего не видно.', 'Подсветка кабины теперь видна и снаружи, она следует за твоими ручками яркости.'],
       list: [['254 лампочки', 'по всему самолёту'], ['Три режима', 'быстро, медленно, без движения'], ['Друзья', 'с этим модом видят твои огни'], ['Вдали', 'лампочек меньше, чтобы беречь FPS']],
@@ -24,7 +25,7 @@ const PAGES = {
       keys: [['RShift+G', 'Lights on or off'], ['RCtrl+RShift+G', 'Speed: fast, slow, still'], ['RAlt+RShift+G', 'Cockpit light outside: by the knobs, always, off']] },
   },
   'lights-su27': {
-    bg: 1, shots: [1, 2, 3, 4, 5, 6, 7], fc: false,
+    mod: 'su27-lights', bg: 1, shots: [1, 2, 3, 4, 5, 6, 7], fc: false,
     ru: { name: 'Гирлянда для Су-27', short: 'Гирлянда', hero: 'Гирлянда для Су-27', lead: '333 огня вокруг кабины, на крыльях, килях и по спине.',
       about: ['Те же цвета и переливы, что на МиГ-29. Выключил, и на самолёте ничего не видно.', 'Гирлянда включается вместе с аэронавигационными огнями, поэтому друзья с этим модом видят её тоже.'],
       list: [['333 лампочки', 'по всему самолёту'], ['Три режима', 'быстро, медленно, без движения'], ['Самолёт', 'только Су-27, на J-11A её нет'], ['Вдали', 'лампочек меньше, чтобы беречь FPS']],
@@ -45,7 +46,7 @@ const PAGES = {
       keys: [['RShift+G', 'Lights on or off'], ['RCtrl+RShift+G', 'Speed: fast, slow, still']] },
   },
   ipad: {
-    bg: 23, video: true, shots: [23, 9, 13, 17, 3, 14, 5, 10, 4, 6, 7, 8, 11, 12, 15, 16, 18, 19, 20, 24, 21, 22, 25, 2, 1], fc: true,
+    mod: 'mig29-tablet', bg: 23, video: true, shots: [23, 9, 13, 17, 3, 14, 5, 10, 4, 6, 7, 8, 11, 12, 15, 16, 18, 19, 20, 24, 21, 22, 25, 2, 1], fc: true,
     ru: { name: 'iPad', hero: 'iPad в кабине', lead: 'Карта, топливо, аэродромы и частоты прямо перед глазами. Не закрывает приборы и ИЛС.',
       about: ['Нажимаешь мышью, как пальцем, или своими кнопками. Маршрут, самолёты и зоны ПВО видны поверх спутниковой карты.', 'Чужие самолёты в сетевой игре видны, только если сервер разрешает экспорт объектов.'],
       list: [['HSD', 'карта, маршрут, самолёты, зоны ПВО'], ['Fuel', 'остаток, расход, время и дальность'], ['Airfields', 'поиск аэродрома, полосы, частоты'], ['Radio', '20 каналов Р-862'], ['HUD', 'яркость и режим ИЛС'], ['Game', 'шашки против бота']],
@@ -66,7 +67,7 @@ const PAGES = {
       keys: [['iPad: power ON/OFF', 'Turn on or off'], ['iPad: zoom in / zoom out', 'Map scale'], ['iPad: next page', 'Next page'], ['iPad: next waypoint', 'Next waypoint'], ['iPad: map mode', 'HDG UP, HDG CTR, NORTH UP'], ['iPad: HUD mode cycle', 'HUD: day, night, grid']] },
   },
   'ipad-su27': {
-    bg: 2, shots: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20], fc: false,
+    mod: 'su27-tablet', bg: 2, shots: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20], fc: false,
     ru: { name: 'iPad для Су-27', short: 'iPad', hero: 'iPad для Су-27', lead: 'Карта, топливо и аэродромы в кабине Су-27 и J-11A. Не закрывает приборы.',
       about: ['Тот же планшет, что на МиГ-29, для Су-27 и J-11A из Flaming Cliffs. Нажимаешь мышью, как пальцем, или своими кнопками.', 'Чужие самолёты в сетевой игре видны, только если сервер разрешает экспорт объектов.'],
       list: [['HSD', 'карта, маршрут, самолёты, зоны ПВО'], ['Fuel', 'остаток, расход, время и дальность'], ['Airfields', 'поиск аэродрома, полосы, частоты'], ['HUD', 'яркость и цвет ИЛС'], ['Game', 'шашки против бота']],
