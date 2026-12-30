@@ -8,9 +8,11 @@
         "DCS:Mods\\aircraft\\MiG-29-Fulcrum\\Cockpit\\Scripts\\materials.lua",
         "DCS:Mods\\aircraft\\MiG-29-Fulcrum\\Cockpit\\Scripts\\clickabledata.lua",
         "DCS:Mods\\aircraft\\MiG-29-Fulcrum\\Cockpit\\Scripts\\MiG29Tablet",
+        "DCS:Mods\\aircraft\\MiG-29-Fulcrum\\Cockpit\\Scripts\\MiG29Drop",
         "DCS:Mods\\aircraft\\MiG-29-Fulcrum\\Cockpit\\Shape\\Cockpit_MiG-29A-Fulcrum.EDM",
         "DCS:Mods\\aircraft\\MiG-29-Fulcrum\\Input\\MiG-29-Fulcrum\\keyboard\\default.lua",
         "DCS:Mods\\aircraft\\MiG-29-Fulcrum\\Input\\MiG-29-Fulcrum\\joystick\\default.lua",
+        "DCS:CoreMods\\aircraft\\MiG-29-Fulcrum\\MiG-29-Fulcrum.lua",
         "SG:Mods\\tech\\MiG29Tablet",
         "SG:Scripts\\Export.lua",
         "SG:Scripts\\MiG29TabletExport.lua",
@@ -37,11 +39,15 @@
         "DCS:Mods\\aircraft\\MiG-29-Fulcrum\\Cockpit\\Scripts\\devices.lua",
         "DCS:Mods\\aircraft\\MiG-29-Fulcrum\\Cockpit\\Scripts\\device_init.lua",
         "DCS:Mods\\aircraft\\MiG-29-Fulcrum\\Cockpit\\Scripts\\MiG29NVG",
+        "DCS:Mods\\aircraft\\MiG-29-Fulcrum\\Cockpit\\Scripts\\MiG29Sun",
+        "DCS:Mods\\aircraft\\MiG-29-Fulcrum\\Cockpit\\Scripts\\MiG29Shades",
         "DCS:Mods\\aircraft\\MiG-29-Fulcrum\\Input\\MiG-29-Fulcrum\\keyboard\\default.lua",
         "DCS:Mods\\aircraft\\MiG-29-Fulcrum\\Input\\MiG-29-Fulcrum\\joystick\\default.lua",
         "DCS:CoreMods\\aircraft\\MiG-29-Fulcrum\\Shapes\\mig-29-fulcrum.edm",
         "DCS:Bazar\\shaders\\PostEffects\\nvd_hdr.fx",
-        "SG:Mods\\tech\\MiG29NVG"
+        "SG:Mods\\tech\\MiG29NVG",
+        "SG:Mods\\tech\\MiG29Sun",
+        "SG:Mods\\tech\\MiG29Shades"
       ]
     },
     "mig29-lights": {

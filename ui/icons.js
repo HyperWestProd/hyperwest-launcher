@@ -33,6 +33,9 @@ Object.assign(I, {
     <path class="a-glint" d="M12.5 38L20 29.5M42 38L49.5 29.5" stroke="#8FFBFF" stroke-width="3.4"/></g>`),
   lights: (c = '#fff', s = 26) => pic(s, `<path d="${MIG}" fill="${c}"/><g class="a-bulbs">${BULBS.map(([x, y], i) => `<circle cx="${x}" cy="${y}" r="2.7" fill="${BULB_COL[i % 5]}" style="animation-delay:${(i % 4) * -0.2}s"/>`).join('')}</g>`),
   drone: (c = '#fff', s = 26) => pic(s, `<g class="a-fly"><path class="a-flame" d="M28.8 53H35.2L32 63Z" fill="#FFC21A"/><path d="M32 3C34.4 6 35.6 10 35.8 15L55.5 43V50L37 48.5L36 52.5H28L27 48.5L8.5 50V43L28.2 15C28.4 10 29.6 6 32 3Z" fill="${c}"/><path d="M8.5 39.5V54M55.5 39.5V54" stroke="${c}" stroke-width="3.6"/></g>`),
+  jdam: (c = '#fff', s = 26) => pic(s, `<ellipse cx="32" cy="55" rx="17" ry="5" stroke="${c}" stroke-width="3" opacity=".6"/><ellipse class="a-hit" cx="32" cy="55" rx="5" ry="1.8" fill="#FFD23E"/>
+    <g class="a-bomb"><path d="M4 25.5L26 17.5V26L5 30ZM60 25.5L38 17.5V26L59 30Z" fill="${c}" opacity=".72"/><path d="M24 4.500L29 8.500H35L40 4.500V12L37 14.500H27L24 12Z" fill="${c}"/><path d="M26 13.500H38V33C38 39 35.500 43.500 32 48C28.500 43.500 26 39 26 33Z" fill="${c}"/><path d="M26 32.500H38V35L37.500 37H26.500L26 35Z" fill="#FF9F1C"/></g>`),
+  globe: (c = '#fff', s = 18) => sv(s, c, 1.9, '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.600 2.700 3.900 5.700 3.900 9s-1.300 6.300-3.900 9c-2.600-2.700-3.900-5.700-3.900-9S9.400 5.700 12 3z"/>'),
   left: (c, s = 18) => sv(s, c, 2.2, '<path d="M15 5l-7 7 7 7"/>'),
   right: (c, s = 18) => sv(s, c, 2.2, '<path d="M9 5l7 7-7 7"/>'),
   cross: (c, s = 20) => sv(s, c, 2.2, '<path d="M6 6l12 12M18 6L6 18"/>'),
@@ -46,6 +49,6 @@ Object.assign(I, {
 });
 // Every type of mod has its own two colours: the icon, the card and the mod page are tinted with them.
 const C = {
-  ipad: ['#4A90FF', '#5B5BF0'], map: ['#2FD18B', '#0E9F8E'], nvg: ['#2CD5F2', '#1583C9'], lights: ['#A66BFF', '#D946C8'], drone: ['#FF6B5E', '#D92B5E'],
+  ipad: ['#4A90FF', '#5B5BF0'], jdam: ['#93A83A', '#4E6B2A'], map: ['#2FD18B', '#0E9F8E'], nvg: ['#2CD5F2', '#1583C9'], lights: ['#A66BFF', '#D946C8'], drone: ['#FF6B5E', '#D92B5E'],
   hover: ['#F59E0B', '#F97316'], pylon: ['#EF4444', '#DB2777'], fps: ['#8B5CF6', '#A855F7'], fonts: ['#06B6D4', '#3B82F6'], hud: ['#06B6D4', '#3B82F6'],
 };

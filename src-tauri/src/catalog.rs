@@ -77,6 +77,37 @@ pub struct Mod {
     /// big folders used by several mods (the satellite map): kept on an update and while another mod needs them
     #[serde(default)]
     pub shared: Vec<String>,
+    /// this mod works only together with another one: it is not installed without it
+    #[serde(default)]
+    pub needs: Option<Link>,
+    /// this mod changes the same file and must go first: while the other mod is there, it is neither installed nor removed
+    #[serde(default)]
+    pub before: Option<Link>,
+    /// published with "enabled": false, because launchers that do not know `needs` would install it alone
+    #[serde(default)]
+    pub enabled_with_needs: bool,
+    /// a program of the mod that opens outside the game (setup of the iPad browser): "DCS:...\\M29Web.exe"
+    #[serde(default)]
+    pub web: Option<String>,
+}
+
+/// Another mod, not older than `min`, whose files pass the checks.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Link {
+    pub id: String,
+    pub min: String,
+    #[serde(default)]
+    pub ok: Vec<Check>,
+}
+
+/// "7.5" >= "6.8", "6.10" >= "6.8"
+pub fn not_older(v: &str, min: &str) -> bool {
+    let nums = |s: &str| s.split('.').map(|x| x.parse::<u32>().unwrap_or(0)).collect::<Vec<_>>();
+    let (mut a, mut b) = (nums(v), nums(min));
+    let n = a.len().max(b.len());
+    a.resize(n, 0);
+    b.resize(n, 0);
+    a >= b
 }
 
 impl Mod {
@@ -106,6 +137,9 @@ pub enum Runner {
         install_args: Vec<String>,
         #[serde(default)]
         uninstall_args: Vec<String>,
+        /// added to `uninstall_args` when the player removes his own data too ("-Purge")
+        #[serde(default)]
+        purge_args: Vec<String>,
         #[serde(default)]
         dcs_arg: Option<String>,
         #[serde(default)]
@@ -177,6 +211,9 @@ struct KnownMod {
 fn complete(mut cat: Catalog) -> Catalog {
     let mut known: Known = serde_json::from_str(include_str!("../known.json")).expect("known.json is broken");
     for m in &mut cat.mods {
+        if m.enabled_with_needs && m.needs.is_some() {
+            m.enabled = true;
+        }
         if let Some(to) = known.families.get(&m.family) {
             if cat.families.iter().any(|f| f.id == *to) {
                 m.family = to.clone();
@@ -233,6 +270,25 @@ pub fn refresh() -> Result<Catalog, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn versions_are_compared_by_numbers() {
+        for (v, min, yes) in [("7.5", "6.8", true), ("6.8", "6.8", true), ("6.10", "6.8", true), ("7", "6.8", true), ("6.0.2", "6.8", false), ("0.12", "1.0", false), ("", "6.8", false)] {
+            assert_eq!(not_older(v, min), yes, "{v} {min}");
+        }
+    }
+
+    #[test]
+    fn a_mod_that_needs_another_is_locked_only_for_old_launchers() {
+        let mut cat = builtin();
+        let mut m = cat.mods[0].clone();
+        (m.id, m.enabled, m.enabled_with_needs) = ("x".into(), false, true);
+        let alone = m.clone();
+        m.needs = Some(Link { id: "mig29-tablet".into(), min: "6.8".into(), ok: vec![] });
+        cat.mods = vec![m, alone];
+        let cat = complete(cat);
+        assert!(cat.mods[0].enabled && !cat.mods[1].enabled);
+    }
 
     #[test]
     fn aircraft_of_one_mod_stand_together() {
