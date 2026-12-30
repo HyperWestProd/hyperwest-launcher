@@ -474,7 +474,8 @@ fn do_action(app: &AppHandle, m: &Mod, install: bool) -> Result<(), String> {
     shared.iter().for_each(|p| safe::unhold(p));
     let paths: Vec<PathBuf> = m.guarded().iter().map(|p| ctx.resolve(p, m)).collect();
     let snap = safe::Snapshot::take(&s.mods_dir().join("snapshots").join(&m.id), &paths).map_err(|e| t("no_copy", &[&e]))?;
-    let healthy = working_mods(&ctx, &cat, &m.id);
+    // without copies there is nothing to take back, so the neighbours are not checked either
+    let healthy = if paths.is_empty() { vec![] } else { working_mods(&ctx, &cat, &m.id) };
 
     let changed = (|| {
         stage(app, m, if install { "install" } else { "remove" });

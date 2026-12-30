@@ -54,6 +54,11 @@ pub struct Snapshot {
 impl Snapshot {
     /// Copies everything into `dir`. On an error nothing in the game was changed yet, so the install just does not start.
     pub fn take(dir: &Path, paths: &[PathBuf]) -> Result<Snapshot, String> {
+        // copies left by a failed restore or a closed launcher are the only good ones: the first of them stay
+        let kept = with_ext(dir, ".kept");
+        if is_there(dir) && !is_there(&kept) {
+            fs::rename(dir, &kept).map_err(|e| say(dir, e))?;
+        }
         remove(dir)?;
         fs::create_dir_all(dir).map_err(|e| say(dir, e))?;
         let mut snap = Snapshot { dir: dir.to_path_buf(), items: Vec::new() };
@@ -214,6 +219,19 @@ mod tests {
         s.restore().unwrap();
         assert_eq!(fs::read_to_string(&a).unwrap(), "old");
         assert_eq!(fs::read_to_string(&b).unwrap(), "new");
+    }
+
+    #[test]
+    fn copies_of_a_failed_restore_are_not_lost() {
+        let t = Tmp::new("kept");
+        let (a, dir) = (t.put("a.lua", "good"), t.0.join("snap"));
+        Snapshot::take(&dir, &[a.clone()]).unwrap();
+        for text in ["broken", "broken again"] {
+            fs::write(&a, text).unwrap();
+            Snapshot::take(&dir, &[a.clone()]).unwrap();
+        }
+        assert_eq!(fs::read_to_string(t.0.join("snap.kept/0")).unwrap(), "good");
+        assert_eq!(fs::read_to_string(dir.join("0")).unwrap(), "broken again");
     }
 
     #[test]
