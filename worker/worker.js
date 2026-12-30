@@ -89,6 +89,10 @@ export default {
       return s ? Response.json(s, { headers: { 'Cache-Control': 'no-store' } }) : new Response('stats unavailable', { status: 502 });
     }
     if (u.pathname === '/catalog.json') {
+      // Straight from GitHub, like the mods: in Russia a download through Cloudflare stops after about 16 KB.
+      const direct = await asset(env, 'catalog', 'catalog-server.json');
+      const to = direct && direct.headers.get('Location');
+      if (to) return new Response(null, { status: 302, headers: { Location: to, 'Cache-Control': 'no-store' } });
       let r = await asset(env, 'catalog', 'catalog.json');
       if (r && r.status === 302) r = await fetch(r.headers.get('Location'));
       if (!r || !r.ok) return new Response('catalog unavailable', { status: 502 });
