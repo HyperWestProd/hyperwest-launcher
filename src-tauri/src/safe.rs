@@ -2,12 +2,24 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-/// A path from the catalog may point only to something deep inside DCS or Saved Games: never to the folders themselves,
-/// never outside of them. ("DCS:Mods\aircraft\X\devices.lua" is fine, "SG:Mods" or "DCS:..\x" is not.)
+/// Folders of the game itself in Saved Games: never touched as a whole.
+const GAME: [&str; 22] = [
+    "config", "data", "downloads", "dtc", "fxo", "input", "kneeboard", "liveries", "logs", "metashaders2", "missioneditor", "missions",
+    "mods", "movies", "music", "screenshots", "scripts", "snapshots", "sounds", "staticstemplate", "tracks", "_backups",
+];
+
+/// A path from the catalog may point only to something inside DCS or Saved Games: never to the folders of the game themselves,
+/// never outside of them. ("DCS:Mods\aircraft\X\devices.lua" and a mod's own "SG:LiteMap" are fine, "SG:Mods" or "DCS:..\x" is not.)
 pub fn path_ok(s: &str) -> bool {
-    let Some(rest) = s.strip_prefix("DCS:").or_else(|| s.strip_prefix("SG:")) else { return false };
+    let (rest, saved) = match (s.strip_prefix("DCS:"), s.strip_prefix("SG:")) {
+        (Some(r), _) => (r, false),
+        (_, Some(r)) => (r, true),
+        _ => return false,
+    };
     let parts: Vec<&str> = rest.split(['\\', '/']).collect();
-    parts.len() >= 2 && parts.iter().all(|p| !p.is_empty() && *p != "." && *p != ".." && !p.contains([':', '*', '?']))
+    // Windows drops dots and spaces at the end of a name: "Mods." is "Mods"
+    let named = parts.iter().all(|p| !p.is_empty() && !p.ends_with(['.', ' ']) && !p.contains([':', '*', '?']));
+    named && (parts.len() >= 2 || saved && !GAME.contains(&parts[0].to_lowercase().as_str()))
 }
 
 fn is_dir(p: &Path) -> bool {
@@ -172,10 +184,10 @@ mod tests {
 
     #[test]
     fn only_deep_paths_inside_the_game() {
-        for good in ["DCS:Mods\\aircraft\\Su-27\\x.lua", "SG:Scripts\\Export.lua"] {
+        for good in ["DCS:Mods\\aircraft\\Su-27\\x.lua", "SG:Scripts\\Export.lua", "SG:LiteMap"] {
             assert!(path_ok(good), "{good}");
         }
-        for bad in ["", "DCS:", "SG:Mods", "SG:Mods\\", "DCS:..\\x", "DCS:Mods\\..\\..\\Windows", "C:\\Windows\\x", "MOD:a\\b", "SG:\\a\\b", "DCS:a\\C:\\b"] {
+        for bad in ["", "DCS:", "SG:Mods", "SG:mods.", "SG:..", "SG:MISSIONS", "DCS:LiteMap", "SG:Mods\\", "DCS:..\\x", "DCS:Mods\\..\\..\\Windows", "C:\\Windows\\x", "MOD:a\\b", "SG:\\a\\b", "DCS:a\\C:\\b"] {
             assert!(!path_ok(bad), "{bad}");
         }
     }
