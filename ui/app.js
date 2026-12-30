@@ -1007,11 +1007,12 @@ function demo(cmd, args) {
       ['mig29-jdam', 'jdam', 'MiG-29', 'JDAM-ER для МиГ-29А', '1.0', location.hash === '#full' ? 'installed' : 'not_installed', '1.0', 35.4, 'v1.0: первая версия. Бомба JDAM-ER с раскрытием крыльев и зарядом как у Mk-84, подвеска на P1-P4, цель и сброс через iPad.'],
       ['litemap', 'map', 'ALL', 'LiteMap (PvE)', '0.45', 'installed', '0.45', 4.1, 'LiteMap 0.45, сборка PvE.'],
       ['mig29-nvg', 'nvg', 'MiG-29', 'ПНВ + солнцезащитные очки для МиГ-29А', '1.0', 'update', '0.12', 1, 'v1.0: очки ПНВ и солнцезащитные очки теперь один мод. Новая кнопка RShift+O: солнцезащитные очки без ночного видения. Если очки уже надеты, лётчик касается оправы, и линзы загораются. После выключения ПНВ очки остаются на лице. Старую версию удалять не нужно. Если ПНВ был на джойстике, назначь его один раз заново.'],
-      ['mig29-lights', 'lights', 'MiG-29', 'Новогодняя гирлянда для МиГ-29А', '0.6', 'installed', '0.6', 2.7, 'Гирлянда работает вместе с очками, ставить можно в любом порядке.'],
+      ['mig29-lights', 'lights', 'MiG-29', 'Новогодняя гирлянда для МиГ-29А', '0.6', location.hash === '#oldlights' ? 'update' : 'installed', location.hash === '#oldlights' ? '0.3' : '0.6', 2.7, 'Гирлянда работает вместе с очками, ставить можно в любом порядке.'],
       ['su27-lights', 'lights', 'Su-27', 'Новогодняя гирлянда для Су-27', '0.4', 'not_installed', '', 3, 'v0.4: первая пробная версия (ALPHA TEST), 333 лампочки.'],
       ['shahed-238-ai', 'drone', 'ALL', 'Shahed-238 (дрон ИИ)', '0.9.8', 'not_installed', '', 9, 'v0.9.8: дрон для своих миссий.']].map(([id, family, module, title, version, status, had, mb, changelog]) => ({
       id, family, module, title, version, status, changelog, stage: module === 'Su-27' ? 'alpha' : '', module_name: { ALL: 'Любой модуль', 'MiG-29': 'МиГ-29А', 'Su-27': 'Су-27 (Flaming Cliffs)' }[module] || module, touches_dcs: module !== 'ALL', author: family === 'drone' ? 'HyperWest Mods, 3D: TPG' : '',
       needs: id === 'mig29-jdam' ? { id: 'mig29-tablet', min: '6.8' } : null, web: id === 'mig29-tablet', web_ready: id === 'mig29-tablet' && status === 'installed', can_purge: id === 'mig29-tablet' && status === 'installed', guide: '',
+      before: id === 'mig29-lights' ? 'mig29-nvg' : '',
       installed_version: status === 'not_installed' ? '' : status === 'installed' ? version : had, installed_dcs_version: '2.9.34.31370', package_dir: '', source_url: '', download_size: mb * 1048576 })),
     patch: { changed: false, from: '', to: '2.9.34.31370', broken: 0 },
   };

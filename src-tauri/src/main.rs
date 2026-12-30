@@ -166,6 +166,8 @@ struct ModView {
     download_size: u64,
     /// the mod it works with only
     needs: Option<NeedView>,
+    /// the mod that is installed after this one ("" = any order)
+    before: String,
     /// it has a program to open outside the game, and the program is there
     web: bool,
     web_ready: bool,
@@ -217,6 +219,7 @@ fn mod_view(ctx: &Ctx, cat: &Catalog, st: &state::State, m: &Mod) -> ModView {
         author: m.author.clone().unwrap_or_default(),
         download_size: m.download.as_ref().map(|d| d.size).unwrap_or(0),
         needs: m.needs.as_ref().map(|l| NeedView { id: l.id.clone(), min: l.min.clone(), ok: link_holds(ctx, cat, st, l) }),
+        before: m.before.as_ref().map(|l| l.id.clone()).unwrap_or_default(),
         web: m.web.is_some(),
         web_ready: m.web.as_ref().is_some_and(|p| ctx.resolve(p, m).is_file()),
         can_purge: can_purge(m, &pkg),

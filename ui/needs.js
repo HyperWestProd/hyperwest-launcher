@@ -10,7 +10,9 @@ function needOk(m) {
   const n = needOf(m);
   return !!n && ['installed', 'update'].includes(n.status) && verGe(n.installed_version || n.version, m.needs.min);
 }
-const withNeeds = (ids) => [...new Set(ids.flatMap((id) => (needOk(byId(id)) ? [id] : [byId(id).needs.id, id])))];
+// An old mod under the one being installed is updated first: the new glasses do not go over an old garland ("before" in mod.json).
+const oldUnder = (id) => (byId(id).status === 'installed' ? [] : ov.mods.filter((m) => m.before === id && REDO(m)).map((m) => m.id));
+const withNeeds = (ids) => [...new Set(ids.flatMap((id) => (needOk(byId(id)) ? [...oldUnder(id), id] : [byId(id).needs.id, id])))];
 const tiedTo = (ids) => ov.mods.filter((m) => m.needs && ids.includes(m.needs.id) && !ids.includes(m.id) && isInst(m)).map((m) => m.id);
 
 const lockIcon = (s = 16) => `<svg viewBox="0 0 24 24" width="${s}" height="${s}" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9.500" rx="2.500"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>`;
