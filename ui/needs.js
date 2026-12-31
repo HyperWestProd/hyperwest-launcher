@@ -19,7 +19,7 @@ const lockIcon = (s = 16) => `<svg viewBox="0 0 24 24" width="${s}" height="${s}
 
 function chainRow(m, box, sub, cls, tools = '') {
   const f = fam(m.family), p = prog && prog[m.id], run = p !== undefined && p !== null, here = page.name === 'family' && page.id === f.id;
-  return `<div class="pl ch ${cls}">${run ? progBox(p) : `<span class="bx">${box}</span>`}${tile(f, 'xs', 21)}<button class="pn" ${here ? 'tabindex="-1"' : `data-fam="${esc(f.id)}"`}><b>${esc(shortName(f))}${tools ? '' : ' ' + esc(m.version)}</b><small>${esc(run ? progText(p) : sub)}</small></button>${busy ? '' : tools}${run ? progLine(p) : ''}</div>`;
+  return `<div class="pl ch ${cls}">${run ? progBox(p) : `<span class="bx">${box}</span>`}${tile(f, 'xs', 21)}<button class="pn" ${here ? 'tabindex="-1"' : `data-fam="${esc(f.id)}"`}><b>${esc(shortName(f))}${allOf(f.id).length > 1 ? esc(planeOf(m)) : ''}${tools ? '' : ' ' + esc(m.version)}</b><small>${esc(run ? progText(p) : sub)}</small></button>${busy ? '' : tools}${run ? progLine(p) : ''}</div>`;
 }
 
 function chainHtml(m) {

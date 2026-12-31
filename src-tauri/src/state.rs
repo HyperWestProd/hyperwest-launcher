@@ -38,6 +38,9 @@ pub struct Installed {
     pub version: String,
     pub dcs_version: String,
     pub at: u64,
+    /// the general reinstall (catalog `reinstall`) this mod has been through
+    #[serde(default)]
+    pub round: u32,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
@@ -48,6 +51,9 @@ pub struct State {
     /// the same lists for the folders used before ("<dcs>|<saved games>"), see paths::switch
     #[serde(default)]
     pub places: BTreeMap<String, BTreeMap<String, Installed>>,
+    /// id of the last "What's new" window the player has seen
+    #[serde(default)]
+    pub news_seen: String,
 }
 
 pub fn dir() -> PathBuf {

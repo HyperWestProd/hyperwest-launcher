@@ -33,15 +33,17 @@ const info = (f) => { const p = PAGES[f.key || f.id]; return p ? p[LANG] || p.en
 const famName = (f) => (info(f) ? info(f).name : f.name);
 const shortName = (f) => (info(f) && info(f).short) || famName(f); // where the aircraft is written next to it
 // size: '' full, '-m' for a card in the list (first CARD_SHOTS photos only), '-s' tiny
-const shot = (fid, i, size = '') => `shots/${fid}-${PAGES[fid].shots[i]}${size}.webp`;
+// a photo is a number (shots/<mod>-<number>) or the full name of a photo of another page ('jdam-su27-1')
+const pic1 = (fid, x) => (/^[a-z]+-/.test(x) ? x : `${fid}-${x}`);
+const shot = (fid, i, size = '') => `shots/${pic1(fid, PAGES[fid].shots[i])}${size}.webp`;
 // A photo over its own tiny copy: there is always a picture, even while the full one is being decoded.
 // Mod page gallery: a demo video (shots/<mod>-video.mp4, poster <mod>-video.webp) goes before the photos.
 const slides = (fid) => { const p = PAGES[fid], a = [...p.shots]; if (p.video) a.splice(p.video - 1, 0, 'video'); return a; }; // video: its place among the photos, from 1
-const slidePic = (fid, i, size = '') => `shots/${fid}-${slides(fid)[i]}${size}.webp`;
+const slidePic = (fid, i, size = '') => `shots/${pic1(fid, slides(fid)[i])}${size}.webp`;
 const slide1 = (fid, i, size) => slides(fid)[i] !== 'video' ? photo(fid, i - (PAGES[fid].video && i >= PAGES[fid].video ? 1 : 0), size)
   : `<div class="ph vid" style="background-image:url('${slidePic(fid, i, '-s')}')"><img src="${slidePic(fid, i)}" alt=""><video muted loop playsinline preload="none" disablepictureinpicture data-vid="${fid}"></video><span class="vbadge">▶</span></div>`;
 const photo = (fid, i, size) => `<div class="ph" style="background-image:url('${shot(fid, i, '-s')}')"><img src="${shot(fid, i, size)}" alt="" decoding="async"></div>`;
-const plate = (m) => `<span class="mc">${m.module === 'ALL' ? I.any() : ['MiG-29', 'Su-27'].includes(m.module) ? I.mig() : ''}${esc(planeName(m))}</span>`;
+const plate = (m) => `<span class="mc">${m.module === 'ALL' ? I.any() : ['MiG-29', 'Su-27', 'Su-25', 'MiG-29FC'].includes(m.module) ? I.mig() : ''}${esc(planeName(m))}</span>`;
 const alphaTag = (cls = '') => `<span class="alpha ${cls}">ALPHA TEST</span>`; // a test version, "stage" in mod.json
 const isAlpha = (fid) => modsOf(fid).some((m) => m.stage === 'alpha');
 const NY = [11, 0].includes(new Date().getMonth()); // New Year look: December and January only
@@ -118,7 +120,7 @@ async function checkUpdates(loud) {
       await askKey();
       return checkUpdates(loud);
     }
-    if (!busy) { ov = o; render(); }
+    if (!busy) { ov = o; render(); afterUpdate(); }
     if (loud) {
       const n = ov.mods.filter((m) => m.status === 'update').length;
       toast(ov.catalog_error ? ov.catalog_error : n ? tr('t_upd_n', n) : tr('t_upd_0'), !!ov.catalog_error);
@@ -209,7 +211,7 @@ function renderSide() {
     nav('updates', 'upd', tr('updates'), updN ? `<span class="b" style="background:var(--acc)">${updN}</span>` : '') +
     nav('cleanup', 'broom', tr('cleanup')) +
     `<div class="sh">${esc(tr('mods'))}</div>` +
-    ov.families.map((f) => `<button class="mini ${page.name === 'family' && page.id === f.id ? 'on' : ''}" style="${tint(f)}" data-fam="${esc(f.id)}">${tile(f, 'xs', 21)}${esc(shortName(f))}${sideCount(f)}</button>`).join('') +
+    ov.families.map((f) => `<button class="mini ${page.name === 'family' && page.id === f.id ? 'on' : ''}" style="${tint(f)}" data-fam="${esc(f.id)}">${tile(f, 'xs', 21)}${esc(shortName(f))}${sideCount(f)}</button>${sidePlanes(f)}`).join('') +
     `<div class="foot">${nav('settings', 'gear', tr('settings'))}Launcher ${esc(ov.launcher_version)}${lu && lu.available
       ? `<br><button class="btn s p" style="margin-top:8px;width:100%;justify-content:center" data-lupdate ${luBusy !== null ? 'disabled' : ''}>${luBusy !== null ? spinner + ' ' + luBusy + '%' : esc(tr('b_lu')) + ' ' + esc(lu.latest)}</button>`
       : ''}</div>`);
@@ -225,7 +227,7 @@ function launcherBanner() {
 }
 
 function patchBanner() {
-  let out = '';
+  let out = mustBanner();
   if (ov.catalog_error) out += alertBox('info', I.upd('#60A5FA', 22), esc(tr('a_off_t')), esc(ov.catalog_error), `<button class="btn" data-check>${esc(tr('b_retry'))}</button>`);
   const needDcs = ov.mods.some((m) => m.touches_dcs && m.status !== 'locked');
   if (!ov.env.dcs_found && needDcs) out = alertBox('', I.warn('#F87171'), esc(tr('a_nodcs_t')), esc(tr('a_nodcs_d')), `<button class="btn p" data-go="settings">${esc(tr('b_settings'))}</button>`) + out;
@@ -789,6 +791,7 @@ function pageSettings() {
         <span class="hint ${lu && (lu.available || lu.error) ? 'bad' : 'ok'}" style="margin:0">${lu ? esc(lu.error ? lu.error : lu.available ? tr('lu_new', lu.latest) : tr('lu_actual')) : ''}</span>
         <span class="sp"></span>
         ${lu && lu.available ? `<button class="btn p" data-lupdate ${luBusy !== null ? 'disabled' : ''}>${luBusy !== null ? spinner + ' ' + luBusy + '%' : esc(tr('b_lu'))}</button>` : `<button class="btn" data-lcheck>${esc(tr('b_lcheck'))}</button>`}</div></div>
+      <div class="field" style="margin-top:12px"><label>${esc(tr('nw_t'))}</label><div class="in"><button class="btn" data-newsopen>${esc(tr('nw_show'))}</button></div></div>
       ${statsLine()}
     </div>`;
 }
@@ -830,6 +833,8 @@ function overHtml() {
   if (fixer) return renderFixer();
   if (page.name === 'family' && view.big && PAGES[curKey()]) return renderBig();
   if (ask) return renderRemove();
+  if (must && !must.later) return renderMust();
+  if (news) return renderNews();
   return page.name === 'cleanup' && cl.ask ? renderAsk() : '';
 }
 
@@ -977,7 +982,7 @@ async function start() {
   let ok = true;
   try { ok = await within(15000, call('key_ok')); } catch (e) { /* offline: installed mods and the saved catalog still work */ }
   if (!ok) await askKey();
-  if (first) await firstSetup();
+  if (first) { await firstSetup(); ov.news_seen = NEWS.id; call('news_seen', { id: NEWS.id }).catch((e) => console.error(e)); } // nothing is "new" for a new player
   boot = null;
   render();
   if (!wiz) { checkUpdates(false); if (badSaved().length) askFix(); }
@@ -999,21 +1004,20 @@ function demo(cmd, args) {
     env: { dcs_path: 'E:\\Games\\DCS World', saved_games: 'C:\\Users\\pilot\\Saved Games\\DCS', dcs_found: true, sg_found: true, version: '2.9.34.31370', edition: '' },
     settings: { dcs_path: 'E:\\Games\\DCS World', saved_games: 'C:\\Users\\pilot\\Saved Games\\DCS', mods_base: 'D:\\Games', lang: 'ru', setup_done: !location.hash.includes('setup') },
     mods_dir: 'D:\\Games\\HyperWest Mods', catalog_error: '', launcher_version: '0.3.28', repo_url: 'https://github.com/HyperWestProd/hyperwest-mods',
-    families: [['ipad', 'iPad', 'ipad', 'Планшет в кабине: карта, браузер, точки для бомб'], ['jdam', 'JDAM-ER', 'jdam', 'Планирующая GPS-бомба, цель задаётся на iPad'], ['nvg', 'ПНВ + солнцезащитные очки', 'nvg', 'Одни очки на день и на ночь'], ['map', 'Карта', 'map', 'Лёгкая карта вместо F10: монитор и VR, любой модуль'],
+    families: [['ipad', 'iPad', 'ipad', 'Планшет в кабине: карта, браузер, точки для бомб'], ['jdam', 'JDAM-ER и HAMMER', 'jdam', 'Планирующие бомбы для четырёх самолётов, ставятся вместе с iPad'], ['nvg', 'ПНВ + солнцезащитные очки', 'nvg', 'Одни очки на день и на ночь'], ['map', 'Карта', 'map', 'Лёгкая карта вместо F10: монитор и VR, любой модуль'],
       ['lights', 'Гирлянда', 'fps', 'Новогодняя гирлянда на самолёт'], ['drone', 'Дроны', 'pylon', 'Shahed-238 под управлением ИИ для своих миссий']].map(([id, name, icon, desc]) => ({ id, name, icon, desc })),
-    // the address says what the player has now: #none (no iPad), #old (iPad 6.0.2), #ready (iPad 7.5), #full (iPad 7.5 and JDAM-ER)
-    mods: [['mig29-tablet', 'ipad', 'MiG-29', 'iPad для МиГ-29А', '7.5', { '#none': 'not_installed', '#ready': 'installed', '#full': 'installed' }[location.hash] || 'update', '6.0.2', 19.5, 'v7.5: на iPad появился настоящий браузер, вкладка Web: YouTube, TikTok, Google, любые сайты, избранное и клавиатура. Окно настройки браузера открывается и вне игры. Нажатия на экране стали точнее, страницы листаются колесом мыши. Новая страница Stores: своя точка для каждой GPS-бомбы, сброс по точке и зона сброса на карте. Шашки убраны.'],
-      ['su27-tablet', 'ipad', 'Su-27', 'iPad для Су-27', '2.3', location.hash === '#none' ? 'not_installed' : 'installed', '2.3', 6, 'v2.3: все страницы нарисованы заново в стиле iPad, три темы.'],
-      ['mig29-jdam', 'jdam', 'MiG-29', 'JDAM-ER для МиГ-29А', '1.0', location.hash === '#full' ? 'installed' : 'not_installed', '1.0', 35.4, 'v1.0: первая версия. Бомба JDAM-ER с раскрытием крыльев и зарядом как у Mk-84, подвеска на P1-P4, цель и сброс через iPad.'],
-      ['litemap', 'map', 'ALL', 'LiteMap (PvE)', '0.45', 'installed', '0.45', 4.1, 'LiteMap 0.45, сборка PvE.'],
-      ['mig29-nvg', 'nvg', 'MiG-29', 'ПНВ + солнцезащитные очки для МиГ-29А', '1.0', 'update', '0.12', 1, 'v1.0: очки ПНВ и солнцезащитные очки теперь один мод. Новая кнопка RShift+O: солнцезащитные очки без ночного видения. Если очки уже надеты, лётчик касается оправы, и линзы загораются. После выключения ПНВ очки остаются на лице. Старую версию удалять не нужно. Если ПНВ был на джойстике, назначь его один раз заново.'],
-      ['mig29-lights', 'lights', 'MiG-29', 'Новогодняя гирлянда для МиГ-29А', '0.6', location.hash === '#oldlights' ? 'update' : 'installed', location.hash === '#oldlights' ? '0.3' : '0.6', 2.7, 'Гирлянда работает вместе с очками, ставить можно в любом порядке.'],
-      ['su27-lights', 'lights', 'Su-27', 'Новогодняя гирлянда для Су-27', '0.4', 'not_installed', '', 3, 'v0.4: первая пробная версия (ALPHA TEST), 333 лампочки.'],
-      ['shahed-238-ai', 'drone', 'ALL', 'Shahed-238 (дрон ИИ)', '0.9.8', 'not_installed', '', 9, 'v0.9.8: дрон для своих миссий.']].map(([id, family, module, title, version, status, had, mb, changelog]) => ({
-      id, family, module, title, version, status, changelog, stage: module === 'Su-27' ? 'alpha' : '', module_name: { ALL: 'Любой модуль', 'MiG-29': 'МиГ-29А', 'Su-27': 'Су-27 (Flaming Cliffs)' }[module] || module, touches_dcs: module !== 'ALL', author: family === 'drone' ? 'HyperWest Mods, 3D: TPG' : '',
-      needs: id === 'mig29-jdam' ? { id: 'mig29-tablet', min: '6.8' } : null, web: id === 'mig29-tablet', web_ready: id === 'mig29-tablet' && status === 'installed', can_purge: id === 'mig29-tablet' && status === 'installed', guide: '',
-      before: id === 'mig29-lights' ? 'mig29-nvg' : '',
-      installed_version: status === 'not_installed' ? '' : status === 'installed' ? version : had, installed_dcs_version: '2.9.34.31370', package_dir: '', source_url: '', download_size: mb * 1048576 })),
+    // the address says what the player has now: #none (nothing), #old (the versions before the New Year update), #full (everything fresh); #seen: "What's new" is read already
+    mods: [['mig29-tablet', 'ipad', 'MiG-29', 'iPad для МиГ-29А', '8.4', '7.5', 24], ['su27-tablet', 'ipad', 'Su-27', 'iPad для Су-27', '3.1', '2.3', 21], ['su25-tablet', 'ipad', 'Su-25', 'iPad для Су-25', '1.8', '', 21], ['mig29fc-tablet', 'ipad', 'MiG-29FC', 'iPad для МиГ-29 ГС (А, Г, С)', '1.5', '', 21],
+      ['mig29-jdam', 'jdam', 'MiG-29', 'JDAM-ER и HAMMER для МиГ-29А', '2.0', '1.0', 30, 'mig29-tablet', '7.8'], ['su27-jdam', 'jdam', 'Su-27', 'JDAM-ER и HAMMER для Су-27', '2.0', '', 30, 'su27-tablet', '2.7'], ['su25-jdam', 'jdam', 'Su-25', 'JDAM-ER и HAMMER для Су-25', '2.0', '', 30, 'su25-tablet', '1.4'], ['mig29fc-jdam', 'jdam', 'MiG-29FC', 'JDAM-ER и HAMMER для МиГ-29 ГС (А, Г, С)', '2.0', '', 30, 'mig29fc-tablet', '1.1'],
+      ['litemap', 'map', 'ALL', 'LiteMap (PvE)', '0.45', '0.45', 4.1], ['mig29-nvg', 'nvg', 'MiG-29', 'ПНВ + солнцезащитные очки для МиГ-29А', '1.0', '1.0', 1],
+      ['mig29-lights', 'lights', 'MiG-29', 'Новогодняя гирлянда для МиГ-29А', '0.6', '0.4', 2.7], ['su27-lights', 'lights', 'Su-27', 'Новогодняя гирлянда для Су-27', '0.4', '0.4', 3], ['su25-lights', 'lights', 'Su-25', 'Новогодняя гирлянда для Су-25', '0.1', '', 3], ['mig29fc-lights', 'lights', 'MiG-29FC', 'Новогодняя гирлянда для МиГ-29 ГС (А, Г, С)', '0.1', '', 3],
+      ['shahed-238-ai', 'drone', 'ALL', 'Shahed-238 (дрон ИИ)', '0.9.8', '', 9]].map(([id, family, module, title, version, had, mb, need, min]) => {
+      const h = location.hash, now = h.includes('none') ? '' : h.includes('old') ? had : h.includes('full') ? version : { 'mig29-tablet': version, litemap: version }[id] || '', status = !now ? 'not_installed' : now === version ? 'installed' : 'update', web = family === 'ipad';
+      return { id, family, module, title, version, status, changelog: `v${version}: новая версия.`, stage: ['Su-27', 'Su-25', 'MiG-29FC'].includes(module) || need ? 'alpha' : '', module_name: { ALL: 'Любой модуль', 'MiG-29': 'МиГ-29А', 'MiG-29FC': 'МиГ-29 ГС (А, Г, С)', 'Su-27': 'Су-27 (Flaming Cliffs)', 'Su-25': 'Су-25 (Flaming Cliffs)' }[module], touches_dcs: module !== 'ALL', author: need ? 'HyperWest Mods, 3D: Currenthill' : '',
+        needs: need ? { id: need, min } : null, web, web_ready: web && status === 'installed', can_purge: web && status === 'installed', guide: '', before: '', stale: !!now && h.includes('old'),
+        installed_version: now, installed_dcs_version: '2.9.34.31370', package_dir: '', source_url: '', download_size: mb * 1048576 };
+    }),
+    news_seen: location.hash.includes('seen') ? NEWS.id : '',
     patch: { changed: false, from: '', to: '2.9.34.31370', broken: 0 },
   };
   if (!d.bad_paths) demoPaths.init(d);
@@ -1036,8 +1040,8 @@ function demo(cmd, args) {
     if (!gone && !needOk(m)) throw tr('ch_first', m.needs.min); // the program itself refuses too, not only the button
     if (!gone) for (let k = 0; k <= 100; k += 20) { onStage(m.id, k); await wait(60); }
     for (const x of ['copy', gone ? 'remove' : 'install', 'check']) { onStage(m.id, x); await wait(300); }
-    if (location.hash.includes('fail') && m.module === 'Su-27') { onStage(m.id, 'back'); await wait(400); throw 'Мод не прошёл проверку после установки. Всё возвращено как было.'; }
-    m.status = gone ? 'not_installed' : 'installed'; m.installed_version = gone ? '' : m.version; if (m.web) m.web_ready = m.can_purge = !gone;
+    if (!gone && location.hash.includes('fail') && m.module === 'Su-27') { onStage(m.id, 'back'); await wait(400); throw 'Мод не прошёл проверку после установки. Всё возвращено как было.'; }
+    m.status = gone ? 'not_installed' : 'installed'; m.installed_version = gone ? '' : m.version; m.stale = false; if (m.web) m.web_ready = m.can_purge = !gone;
     return d;
   })();
   return Promise.resolve(d);

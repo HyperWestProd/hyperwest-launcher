@@ -6,6 +6,9 @@ pub struct Catalog {
     pub modules: Vec<Module>,
     pub families: Vec<Family>,
     pub mods: Vec<Mod>,
+    /// one more than before = every installed mod has to be installed again once (switched on GitHub, no launcher update needed)
+    #[serde(default)]
+    pub reinstall: u32,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

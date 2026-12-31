@@ -8,8 +8,9 @@ let only = '';          // "All mods": show only this module
 let openG = '';         // the mod whose list is open in "All mods", "My mods" or "Updates"
 
 const HAVE = (m) => !['no_module', 'locked'].includes(m.status);
-const CAN = (m) => ['not_installed', 'update', 'broken'].includes(m.status);
-const REDO = (m) => ['update', 'broken'].includes(m.status);
+const LOST = (m) => isInst(m) && !needOk(m); // its iPad is gone or too old
+const CAN = (m) => ['not_installed', 'update', 'broken'].includes(m.status) || LOST(m);
+const REDO = (m) => ['update', 'broken'].includes(m.status) || LOST(m);
 const byId = (id) => ov.mods.find((m) => m.id === id);
 const allOf = (fid) => ov.mods.filter((m) => m.family === fid);
 const planeName = (m) => m.module_name.replace(/ \(.*\)$| Fulcrum$/, '');
@@ -27,6 +28,10 @@ const redoSet = (fid) => new Set(allOf(fid).filter(REDO).map((m) => m.id));
 const plates = (ms) => (ms.length <= 3 ? ms.map(plate).join('') : ms.slice(0, 2).map(plate).join('') + `<span class="mc more">${esc(tr('pl_more', ms.length - 2))}</span>`);
 const whereShort = (fid) => { const ms = allOf(fid); return ms.length <= 2 ? planeNames(ms) : tr('pl_modules', ms.length); };
 const sideCount = (f) => { const ms = allOf(f.id), n = ms.filter(isInst).length; return ms.length > 1 && n ? `<span class="cn">${n}</span>` : ''; };
+
+// The open mod drops down in the menu: its aircraft, like folders.
+const sidePlanes = (f) => (page.name === 'family' && page.id === f.id && allOf(f.id).length > 1
+  ? `<div class="msubs" style="${tint(f)}">${allOf(f.id).map((m) => `<button class="${curMod().id === m.id ? 'on' : ''}" data-plane="${esc(m.id)}">${esc(planeName(m))}${isInst(m) ? `<i class="${REDO(m) ? 'up' : ''}"></i>` : ''}</button>`).join('')}</div>` : '');
 
 // ------------------------------------------------------------ pictures of the lists
 const tickIcon = '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3.2 8.4l3.1 3.1 6.5-7"/></svg>';
@@ -46,26 +51,28 @@ const progLine = (p) => `<span class="pb ${p === 'fail' ? 'ko' : ''}"><i style="
 function planeRow(m) {
   const on = page.name === 'family' && curMod().id === m.id, p = prog && prog[m.id], can = CAN(m), t = pick.has(m.id);
   const box = p !== undefined && p !== null ? progBox(p)
-    : m.status === 'installed' ? `<span class="bx">${okBox}</span>`
+    : m.status === 'installed' && !can ? `<span class="bx">${okBox}</span>`
       : can ? `<button class="bx" role="checkbox" aria-checked="${t}" data-pick="${esc(m.id)}" aria-label="${esc(planeName(m))}" ${busy ? 'disabled' : ''}>${tickBox(t)}</button>`
         : '<span class="bx"><i class="off"></i></span>';
-  const sub = p !== undefined && p !== null ? progText(p)
-    : { installed: tr('pl_has', m.installed_version || m.version), update: `${m.installed_version} → ${m.version}`, broken: tr('pl_broken'), not_installed: `v${m.version}${m.download_size ? ` · ${mbText(mbOf(m))} ${tr('cl_mb')}` : ''}`,
+  const sub = p !== undefined && p !== null ? progText(p) : LOST(m) ? tr('ch_lost')
+    : { installed: tr('pl_has', m.installed_version || m.version), update: `${m.installed_version} → ${m.version}`, broken: tr('pl_broken'), not_installed: `v${m.version}${m.download_size ? ` · ${mbText(mbOf(m))} ${tr('cl_mb')}` : ''}${needOk(m) ? '' : ` · ${tr('nd_with')}`}`,
       no_module: tr('sub_no_module'), locked: tr('st_locked'), no_download: tr('st_no_download') }[m.status];
   const tools = on && !busy && isInst(m) ? `<span class="pa"><button data-again="${esc(m.id)}" title="${esc(tr('b_reinstall'))}" aria-label="${esc(tr('b_reinstall'))}">${I.upd('#DCE3ED', 16)}</button><button data-ask="${esc(m.id)}" title="${esc(tr('b_remove'))}" aria-label="${esc(tr('b_remove'))}">${binIcon}</button></span>` : '';
   return `<div class="pl ${on ? 'on' : ''} ${can || m.status === 'installed' ? '' : 'dim'} ${REDO(m) && !p ? 'upd' : ''}">${box}<button class="pn" data-plane="${esc(m.id)}"><b>${esc(planeName(m))}${m.stage === 'alpha' ? '<em>ALPHA</em>' : ''}</b><small>${esc(sub)}</small></button>${tools}${p !== undefined && p !== null ? progLine(p) : ''}</div>`;
 }
 
 function planesHtml(f) {
-  if (allOf(f.id)[0].needs) return chainHtml(allOf(f.id)[0]);
+  if (allOf(f.id).length === 1 && allOf(f.id)[0].needs) return chainHtml(allOf(f.id)[0]);
   const ms = allOf(f.id), mine = ms.filter(HAVE), rest = ms.filter((m) => !HAVE(m)), free = mine.filter(CAN), sel = free.filter((m) => pick.has(m.id));
-  const redo = sel.filter(REDO).length, nw = sel.length - redo, size = sel.reduce((a, m) => a + mbOf(m), 0);
+  const redo = sel.filter(REDO).length, nw = sel.length - redo, todo = withNeeds(sel.map((m) => m.id)), size = todo.reduce((a, id) => a + mbOf(byId(id)), 0);
+  // the iPad that goes in first with a bomb is not in this list: it gets a line of its own while the work goes on
+  const extra = prog ? Object.keys(prog).map(byId).filter((m) => m.family !== f.id) : [];
   const label = busy ? tr('pl_busy') : !sel.length ? tr(free.length ? 'pl_tick' : 'pl_all_in')
     : sel.length === 1 ? tr(nw ? 'pl_in1' : 'pl_up1', planeName(sel[0])) : nw && redo ? tr('pl_mix', nw, redo) : tr(nw ? 'pl_in' : 'pl_up', sel.length);
   const done = result && !busy ? `<div class="pres ${result.bad ? 'ko' : ''}">${result.bad ? crossIcon : tickIcon}<span>${esc(result.text)}</span></div>` : '';
   const hint = busy ? tr('pl_rest') : sel.length ? (size ? tr('pl_size', mbText(size)) : '') : result ? '' : free.length ? tr('pl_hint') : '';
   return `<div class="ph2"><span>${esc(tr('pl_where'))}</span>${free.length > 1 && !busy ? `<button data-pickall>${esc(tr(sel.length === free.length ? 'pl_none' : 'pl_all'))}</button>` : ''}</div>
-    <div class="plist">${mine.map(planeRow).join('')}${rest.length ? `${mine.length ? `<div class="psep">${esc(tr('pl_later'))}</div>` : ''}${rest.map(planeRow).join('')}` : ''}</div>${page.name === 'family' ? webButton(curMod()) : ''}
+    <div class="plist">${extra.map((m) => chainRow(m, '', '', '')).join('')}${mine.map(planeRow).join('')}${rest.length ? `${mine.length ? `<div class="psep">${esc(tr('pl_later'))}</div>` : ''}${rest.map(planeRow).join('')}` : ''}</div>${ms.some((m) => m.needs) ? `<p class="why">${esc(tr('nd_why'))}</p>` : ''}${page.name === 'family' ? webButton(curMod()) : ''}
     <div class="pfoot">${done}<button class="btn p" data-apply ${busy || !sel.length ? 'disabled' : ''}>${busy ? spinner : sel.length ? I.dl('#1C0B00') : ''}${esc(label)}</button>${hint ? `<small>${esc(hint)}</small>` : ''}</div>`;
 }
 
@@ -208,7 +215,7 @@ async function runPlanes(ids, action) {
   let key = false;
   drawList();
   for (const id of ids) {
-    const name = new Set(ids.map((x) => byId(x).family)).size > 1 ? shortName(fam(byId(id).family)) : byId(id).needs ? famName(fam(byId(id).family)) : planeName(byId(id));
+    const f = byId(id).family, name = new Set(ids.map((x) => byId(x).family)).size > 1 ? shortName(fam(f)) + (allOf(f).length > 1 ? ` · ${planeName(byId(id))}` : '') : allOf(f).length > 1 ? planeName(byId(id)) : famName(fam(f));
     if (action === 'install' && !needOk(byId(id))) { prog[id] = 'fail'; continue; } // what it needs was not installed
     try {
       const o = await call('run_action', { modId: id, action, purge: action === 'uninstall' && purge });
@@ -232,7 +239,7 @@ function renderRemove() {
   const others = allOf(f.id).filter((x) => !ask.includes(x.id) && isInst(x));
   const li = (a, c) => a.map((x) => `<li>${c}<span>${esc(x)}</span></li>`).join('');
   return `<div class="clask"><div class="wbox rm" role="dialog" aria-modal="true"><h2>${esc(many ? tr('rm_t', famName(f), names) : tr('rm_t1', famName(f)))}</h2>
-    <div class="rmc"><div><b>${esc(tr('rm_out'))}</b><ul>${li([many ? tr('rm_mod', names) : ms[0].title, ...(ms[0].touches_dcs ? [tr('rm_lines')] : []), ...tied.map((x) => tr('rm_tied', famName(fam(x.family)))), ...(web && purge ? [tr('rm_webdata')] : [])], minusIcon)}</ul></div>
+    <div class="rmc"><div><b>${esc(tr('rm_out'))}</b><ul>${li([many ? tr('rm_mod', names) : ms[0].title, ...(ms[0].touches_dcs ? [tr('rm_lines')] : []), ...tied.map((x) => tr('rm_tied', `${famName(fam(x.family))} · ${planeName(x)}`)), ...(web && purge ? [tr('rm_webdata')] : [])], minusIcon)}</ul></div>
     <div><b>${esc(tr('rm_in'))}</b><ul class="keep">${li([...(others.length ? [tr('rm_other', famName(f), planeNames(others))] : []), ...(web && !purge ? [tr('rm_webdata')] : []), ...(ms[0].touches_dcs && !purge ? [tr('rm_copies')] : []), tr('rm_rest')], tickIcon)}</ul></div></div>
     ${web ? `<label class="purge"><input type="checkbox" data-purge ${purge ? 'checked' : ''}><span><b>${esc(tr('rm_purge'))}</b><small>${esc(tr('rm_purge_d'))}</small></span></label>` : ''}
     <div class="wnav"><span class="sp"></span><button class="btn" data-rmno>${esc(tr('cl_cancel'))}</button><button class="btn rmy" data-rmyes>${esc(tr('b_remove'))}</button></div></div></div>`;
