@@ -455,3 +455,35 @@ button.bx:hover i{border-color:#fff}.bx i.on{background:linear-gradient(135deg,#
 .pgo{position:sticky;bottom:-24px;margin:12px -28px 0;padding:12px 0;background:linear-gradient(transparent,var(--card) 30%)}
 .ferr{margin-top:12px;font-size:14px;line-height:1.45;color:#FFB4B4}
 .clask .wbox.fixb{max-height:calc(100% - 40px);overflow:auto}
+
+/* ---- aircraft of the open mod in the menu */
+.msubs{display:flex;flex-direction:column;gap:2px;margin:2px 0 6px 24px;padding-left:10px;border-left:2px solid color-mix(in srgb,var(--c1) 45%,transparent)}
+.msubs button{display:flex;align-items:center;min-height:32px;padding:4px 12px;border:0;border-radius:12px;background:none;color:var(--mut);font-size:13px;text-align:left}
+.msubs button:hover{color:var(--txt)}.msubs .on{color:#fff;background:color-mix(in srgb,var(--c1) 26%,transparent)}
+.msubs i{width:7px;height:7px;margin-left:auto;flex:none;border-radius:50%;background:var(--ok)}.msubs i.up{background:var(--warn)}
+
+/* ---- "Update your mods" and "What's new", see news.js */
+.clask .must{width:600px}.must .d{margin-bottom:14px}.must .wnav{align-items:center;margin-top:18px}.must .wnav small{color:var(--mut);font-size:13px}
+.must .pres{margin-bottom:12px}
+.mus{display:flex;flex-direction:column;gap:6px;max-height:min(340px,calc(100vh - 400px));overflow:auto}
+.mu{position:relative;display:flex;align-items:center;gap:12px;flex:none;height:48px;padding:0 14px;border-radius:14px;background:var(--card2);overflow:hidden}
+.mu b{font-size:14px;font-weight:600}.mu small{margin-left:auto;color:var(--mut);font-size:13px;white-space:nowrap}.mu.ok small{color:var(--ok)}
+.clask .news{position:relative;display:flex;flex-direction:column;width:min(920px,calc((100vh - 330px)*16/9));min-width:640px;padding:0;overflow:hidden;border-radius:28px}
+.news .ar.x{top:14px;right:14px;margin:0;z-index:2}
+.nstage{position:relative;aspect-ratio:16/9;overflow:hidden}
+.nstage .ph{animation:layin .3s ease-out}
+.nth{position:relative;display:flex;gap:8px;margin:-34px 28px 0;z-index:1}
+.nth button{width:104px;height:59px;padding:0;overflow:hidden;border:2px solid rgba(255,255,255,.35);border-radius:14px;background:var(--card)}
+.nth .on{border-color:var(--acc)}.nth img{display:block;width:100%;height:100%;object-fit:cover}
+.ntx{padding:16px 28px 0;min-height:122px}.news h2{font-size:24px;letter-spacing:-.02em;margin:0}.ntx p{margin-top:8px;color:#C6CEDA;font-size:15px;line-height:1.5}
+.nlist{padding:28px 70px 0 28px;display:grid;gap:16px;overflow:auto}.nlist b{font-size:15px}.nlist p{margin-top:4px;color:#C6CEDA;font-size:14px;line-height:1.5}
+.nnav{display:flex;align-items:center;gap:10px;padding:18px 28px 24px}
+.ndots{display:flex;gap:2px}.ndots button{width:18px;height:24px;padding:0;border:0;background:none;display:grid;place-items:center}
+.ndots button::before{content:"";width:8px;height:8px;border-radius:9px;background:#3A4658}.ndots .on::before{width:16px;background:var(--acc)}
+
+/* four aircraft fit into the list without scrolling */
+.modpage .plist:has(>.pl:nth-child(4)){gap:2px}.modpage .plist:has(>.pl:nth-child(4)) .pl{height:43px}.modpage .plist:has(>.pl:nth-child(4)) .bx{height:41px}
+.modpage .plist:has(>.pl:nth-child(4)) .pn small{margin-top:0;font-size:12px;line-height:1.25}
+.modpage .plist:has(>.pl:nth-child(4))~.webb{min-height:42px;margin-top:4px;padding:3px 12px 3px 6px}.modpage .plist:has(>.pl:nth-child(4))~.webb small{display:none}
+.modpage .plist:has(>.pl:nth-child(4))~.webb+.pfoot>.btn+small{display:none}
+.modpage .plist~.why{text-align:center;padding:4px 0 0;font-size:12px}

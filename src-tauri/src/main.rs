@@ -172,6 +172,13 @@ struct ModView {
     web: bool,
     web_ready: bool,
     can_purge: bool,
+    /// installed before the last general reinstall: the launcher asks to install it again
+    stale: bool,
+}
+
+/// A mod put in by hand has no record, so nobody knows how old it is.
+fn is_stale(status: &str, rec: Option<&state::Installed>, round: u32) -> bool {
+    matches!(status, "installed" | "update" | "broken") && rec.map_or(0, |r| r.round) < round
 }
 
 fn mod_view(ctx: &Ctx, cat: &Catalog, st: &state::State, m: &Mod) -> ModView {
@@ -223,6 +230,7 @@ fn mod_view(ctx: &Ctx, cat: &Catalog, st: &state::State, m: &Mod) -> ModView {
         web: m.web.is_some(),
         web_ready: m.web.as_ref().is_some_and(|p| ctx.resolve(p, m).is_file()),
         can_purge: can_purge(m, &pkg),
+        stale: is_stale(status, rec, cat.reinstall),
     }
 }
 
@@ -255,6 +263,8 @@ struct Overview {
     bad_paths: paths::Bad,
     launcher_version: String,
     repo_url: String,
+    /// id of the last "What's new" window the player has seen
+    news_seen: String,
 }
 
 fn cached_version<R: Runtime>(app: &AppHandle<R>, dcs: &Path) -> (String, String) {
@@ -313,6 +323,7 @@ fn build_overview_with<R: Runtime>(app: &AppHandle<R>, catalog_error: String) ->
         patch: PatchInfo { changed: !from.is_empty() && !version.is_empty(), from, to: version, broken },
         launcher_version: app.package_info().version.to_string(),
         repo_url: String::new(),
+        news_seen: st.news_seen.clone(),
     }
 }
 
@@ -603,7 +614,7 @@ fn do_action<R: Runtime>(app: &AppHandle<R>, m: &Mod, install: bool, purge: bool
     let mut st = state::load_state();
     if install {
         let (ver, _) = if env::is_dcs_dir(&ctx.dcs) { cached_version(app, &ctx.dcs) } else { (String::new(), String::new()) };
-        st.installed.insert(m.id.clone(), state::Installed { version: m.version.clone(), dcs_version: ver, at: state::now() });
+        st.installed.insert(m.id.clone(), state::Installed { version: m.version.clone(), dcs_version: ver, at: state::now(), round: cat.reinstall });
     } else {
         st.installed.remove(&m.id);
     }
@@ -809,6 +820,14 @@ fn set_lang(lang: String) -> Result<(), String> {
 
 // ------------------------------------------------------------------ commands
 
+/// The player closed the "What's new" window: it does not open by itself again.
+#[tauri::command]
+fn news_seen(id: String) -> Result<(), String> {
+    let mut st = state::load_state();
+    st.news_seen = id;
+    state::save_state(&st)
+}
+
 #[tauri::command(async)] // reads many files: not on the thread of the window
 fn get_overview(app: AppHandle) -> Overview {
     build_overview(&app)
@@ -926,7 +945,7 @@ fn open_browser(mod_id: String) -> Result<(), String> {
     let cat = catalog::load();
     let m = cat.mods.iter().find(|m| m.id == mod_id).ok_or_else(|| t("unknown_mod", &[]))?;
     let web = m.web.as_deref().unwrap_or_default();
-    if !web.starts_with("DCS:") || !safe::path_ok(web) || !web.to_lowercase().ends_with(".exe") {
+    if !safe::path_ok(web) || !web.to_lowercase().ends_with(".exe") {
         return Err(t("bad_catalog", &[web]));
     }
     let exe = ctx.resolve(web, m);
@@ -958,6 +977,7 @@ fn main() {
             move_paths,
             save_settings,
             set_lang,
+            news_seen,
             run_action,
             reinstall_all,
             cleanup_info,
@@ -1006,12 +1026,33 @@ mod tests {
         put("bombs.lua", "{MIG29_JDAM_ER}");
         assert!(link_holds(&ctx, &cat, &st, &l), "a new iPad put in by hand");
         for (v, yes) in [("6.0.2", false), ("7.5", true)] {
-            st.installed.insert("mig29-tablet".into(), state::Installed { version: v.into(), dcs_version: String::new(), at: state::now() });
+            st.installed.insert("mig29-tablet".into(), state::Installed { version: v.into(), dcs_version: String::new(), at: state::now(), round: 0 });
             assert_eq!(link_holds(&ctx, &cat, &st, &l), yes, "{v}");
         }
         put("devices.lua", "a DCS update took it off");
         assert!(!link_holds(&ctx, &cat, &st, &l));
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn the_general_reinstall_asks_once_for_every_installed_mod() {
+        let old: state::Installed = serde_json::from_str(r#"{"version":"7.5","dcs_version":"","at":1}"#).unwrap();
+        let new = state::Installed { round: 1, ..old.clone() };
+        for (status, rec, round, yes) in [
+            ("installed", Some(&old), 1, true),
+            ("update", Some(&old), 1, true),
+            ("broken", Some(&old), 1, true),
+            ("installed", None, 1, true),
+            ("installed", Some(&new), 1, false),
+            ("installed", Some(&new), 2, true),
+            ("installed", Some(&old), 0, false),
+            ("no_module", Some(&old), 1, false),
+            ("not_installed", None, 1, false),
+        ] {
+            assert_eq!(is_stale(status, rec, round), yes, "{status} {round}");
+        }
+        // the list of a launcher that does not know about it yet
+        assert_eq!(catalog::builtin().reinstall, 0);
     }
 
     #[test]
