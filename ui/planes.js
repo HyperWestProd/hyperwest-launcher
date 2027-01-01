@@ -69,7 +69,7 @@ function planesHtml(f) {
   const extra = prog ? Object.keys(prog).map(byId).filter((m) => m.family !== f.id) : [];
   const label = busy ? tr('pl_busy') : !sel.length ? tr(free.length ? 'pl_tick' : 'pl_all_in')
     : sel.length === 1 ? tr(nw ? 'pl_in1' : 'pl_up1', planeName(sel[0])) : nw && redo ? tr('pl_mix', nw, redo) : tr(nw ? 'pl_in' : 'pl_up', sel.length);
-  const done = result && !busy ? `<div class="pres ${result.bad ? 'ko' : ''}">${result.bad ? crossIcon : tickIcon}<span>${esc(result.text)}</span></div>` : '';
+  const done = result && !busy ? `<div class="pres ${result.bad ? 'ko' : ''}">${result.bad ? crossIcon : tickIcon}<span>${esc(result.text)}${result.bad ? reportBtn() : ''}</span></div>` : '';
   const hint = busy ? tr('pl_rest') : sel.length ? (size ? tr('pl_size', mbText(size)) : '') : result ? '' : free.length ? tr('pl_hint') : '';
   return `<div class="ph2"><span>${esc(tr('pl_where'))}</span>${free.length > 1 && !busy ? `<button data-pickall>${esc(tr(sel.length === free.length ? 'pl_none' : 'pl_all'))}</button>` : ''}</div>
     <div class="plist">${extra.map((m) => chainRow(m, '', '', '')).join('')}${mine.map(planeRow).join('')}${rest.length ? `${mine.length ? `<div class="psep">${esc(tr('pl_later'))}</div>` : ''}${rest.map(planeRow).join('')}` : ''}</div>${ms.some((m) => m.needs) ? `<p class="why">${esc(tr('nd_why'))}</p>` : ''}${page.name === 'family' ? webButton(curMod()) : ''}
@@ -222,7 +222,7 @@ async function runPlanes(ids, action) {
       ov = o; prog[id] = 'ok'; good.push(name); pick.delete(id);
     } catch (e) {
       if (String(e) === KEY_REQUIRED) { key = true; break; }
-      prog[id] = 'fail'; bad.push(`${name}: ${e}`); appendLog(`${name}: ${e}`);
+      prog[id] = 'fail'; failed(id, e, !bad.length); bad.push(`${name}: ${e}`); appendLog(`${name}: ${e}`);
     }
     drawList();
   }

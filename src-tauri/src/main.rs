@@ -7,6 +7,7 @@ mod env;
 mod i18n;
 mod net;
 mod paths;
+mod reason;
 mod safe;
 mod state;
 mod updater;
@@ -372,8 +373,7 @@ fn is_param_name(a: &str) -> bool {
     a.starts_with('-') && a.len() > 1 && a[1..].chars().all(|c| c.is_ascii_alphanumeric())
 }
 
-#[allow(clippy::too_many_arguments)]
-fn run_ps1<R: Runtime>(app: &AppHandle<R>, ctx: &Ctx, m: &Mod, dir: &Path, script: &str, args: &[String], dcs_arg: &Option<String>, sg_arg: &Option<String>) -> Result<(), String> {
+fn run_ps1(ctx: &Ctx, dir: &Path, script: &str, args: &[String], dcs_arg: &Option<String>, sg_arg: &Option<String>) -> Result<(), String> {
     let script_path = dir.join(script);
     if !script_path.is_file() {
         return Err(t("no_script", &[&script_path.display().to_string()]));
@@ -408,26 +408,20 @@ fn run_ps1<R: Runtime>(app: &AppHandle<R>, ctx: &Ctx, m: &Mod, dir: &Path, scrip
     .map_err(|e| t("no_ps", &[&e.to_string()]))?;
     let out = child.stdout.take().unwrap();
     let err = child.stderr.take().unwrap();
-    let (a1, id1) = (app.clone(), m.id.clone());
-    let t1 = std::thread::spawn(move || {
-        for l in BufReader::new(out).split(b'\n').map_while(Result::ok) {
-            let l = String::from_utf8_lossy(&l); if l.trim_start().starts_with("ERROR") { log(&a1, &id1, l.trim_end()); }
-        }
-    });
-    let (a2, id2) = (app.clone(), m.id.clone());
-    let t2 = std::thread::spawn(move || {
-        for l in BufReader::new(err).split(b'\n').map_while(Result::ok) {
-            let l = String::from_utf8_lossy(&l); if l.trim_start().starts_with("ERROR") { log(&a2, &id2, l.trim_end()); }
-        }
-    });
+    let lines = |r: Box<dyn std::io::Read + Send>| {
+        std::thread::spawn(move || BufReader::new(r).split(b'\n').map_while(Result::ok).map(|l| String::from_utf8_lossy(&l).trim_end().to_string()).collect::<Vec<_>>())
+    };
+    let (t1, t2) = (lines(Box::new(out)), lines(Box::new(err)));
     let status = child.wait().map_err(|e| e.to_string())?;
-    let _ = t1.join();
-    let _ = t2.join();
+    let (out, err) = (t1.join().unwrap_or_default(), t2.join().unwrap_or_default());
     if status.success() {
-        Ok(())
-    } else {
-        Err(t("script_failed", &[&status.code().unwrap_or(-1).to_string()]))
+        return Ok(());
     }
+    let code = status.code().unwrap_or(-1).to_string();
+    Err(match reason::find(&out, &err) {
+        Some(why) => t("script_failed", &[&code, &why]),
+        None => t("script_silent", &[&code]),
+    })
 }
 
 fn copy_dir(from: &Path, to: &Path) -> Result<usize, String> {
@@ -486,28 +480,66 @@ fn run_runner<R: Runtime>(app: &AppHandle<R>, ctx: &Ctx, m: &Mod, dir: &Path, in
             if purge && !install && can_purge(m, dir) {
                 args.extend(purge_args.iter().cloned());
             }
-            run_ps1(app, ctx, m, dir, script, &args, dcs_arg, sg_arg)
+            run_ps1(ctx, dir, script, &args, dcs_arg, sg_arg)
         }
         Runner::Copy { .. } => run_copy(app, ctx, m, dir, install, for_update),
     }
 }
 
+/// The files of this mod version: the ones on disk, or downloaded (again, if some of them are gone or changed).
 fn get_package<R: Runtime>(app: &AppHandle<R>, m: &Mod) -> Result<PathBuf, String> {
     let dir = net::package_dir(&m.id, &m.version);
-    if net::is_ready(&dir) {
-        {}
+    if net::is_ready(&dir) && net::damaged(&dir).is_none() {
         return Ok(dir);
     }
-    if let Some(d) = &m.download {
-        {}
-    }
+    download(app, m)
+}
+
+fn download<R: Runtime>(app: &AppHandle<R>, m: &Mod) -> Result<PathBuf, String> {
     let (a, id) = (app.clone(), m.id.clone());
-    let dir = net::ensure_package(m, &move |done, total| {
+    net::fetch_package(m, &move |done, total| {
         let pct = if total > 0 { done * 100 / total } else { 0 };
         let _ = a.emit("progress", serde_json::json!({ "mod": id, "pct": pct }));
+    })
+}
+
+/// Runs the installer. If it fails because of the downloaded files, the player is told that, or gets them once more.
+fn install_from<R: Runtime>(app: &AppHandle<R>, ctx: &Ctx, m: &Mod, dir: &Path) -> Result<(), String> {
+    let run = |dir: &Path| {
+        run_runner(app, ctx, m, dir, true, false, false).map_err(|e| match net::damaged(dir) {
+            Some(file) => t("file_gone", &[&file]),
+            None => e,
+        })
+    };
+    let first = run(dir);
+    // downloaded by an older launcher, which kept no list of files: nobody knows if they are all there
+    if first.is_err() && !net::has_list(dir) && m.download.is_some() {
+        if let Ok(fresh) = download(app, m) {
+            stage(app, m, "install");
+            return run(&fresh);
+        }
+    }
+    first
+}
+
+/// A file of the game this mod cannot do without and that is not there: the key lists of its own aircraft.
+/// The folder of the aircraft alone says little, it may be left without them.
+fn lost_game_file(ctx: &Ctx, cat: &Catalog, m: &Mod) -> Option<String> {
+    let check = &cat.modules.iter().find(|x| x.id == m.module)?.check;
+    let plane = check.split('\\').take(3).collect::<Vec<_>>().join("\\");
+    if plane.is_empty() {
+        return None;
+    }
+    let own = format!("DCS:{plane}\\Input\\").to_lowercase();
+    let guarded = m.guarded();
+    let lost = guarded.iter().find(|p| {
+        let l = p.to_lowercase();
+        l.starts_with(&own) && l.ends_with("\\default.lua") && !ctx.resolve(p, m).is_file()
     })?;
-    {}
-    Ok(dir)
+    // "keyboard\default.lua": the name alone would say nothing
+    let mut tail: Vec<&str> = lost.rsplit('\\').take(2).collect();
+    tail.reverse();
+    Some(tail.join("/"))
 }
 
 /// `keep`: a mod that is taken off only to be put into another folder leaves the player's settings of it in place.
@@ -538,11 +570,17 @@ fn do_action<R: Runtime>(app: &AppHandle<R>, m: &Mod, install: bool, purge: bool
     if let Some(l) = m.before.as_ref().filter(|l| link_holds(&ctx, &cat, &now, l)) {
         return Err(t("take_off_first", &[&title_of(&cat, &l.id)]));
     }
+    if let Some(file) = lost_game_file(&ctx, &cat, m).filter(|_| install) {
+        let steam = cached_version(app, &ctx.dcs).1 == "Steam" || ctx.dcs.to_string_lossy().to_lowercase().contains("steamapps");
+        return Err(t(if steam { "game_file_steam" } else { "game_file" }, &[&file]));
+    }
     let rec = state::load_state().installed.get(&m.id).cloned();
     let old_dir = rec.as_ref().map(|r| net::package_dir(&m.id, &r.version)).filter(|d| net::is_ready(d));
     log(app, &m.id, &if install { t("hdr_install", &[&title, &m.version]) } else { t("hdr_remove", &[&title]) });
     // everything is downloaded before anything is touched
     let dir = match (install, &old_dir) {
+        // what takes the mod off is damaged: the same version is downloaded again if it can be
+        (false, Some(d)) if *d == net::package_dir(&m.id, &m.version) => get_package(app, m).unwrap_or_else(|_| d.clone()),
         (false, Some(d)) => d.clone(),
         _ => get_package(app, m)?,
     };
@@ -568,7 +606,7 @@ fn do_action<R: Runtime>(app: &AppHandle<R>, m: &Mod, install: bool, purge: bool
                     }
                 }
             }
-            run_runner(app, &ctx, m, &dir, true, false, false)?;
+            install_from(app, &ctx, m, &dir)?;
         } else {
             let needed = m.shared.iter().zip(&shared).filter(|(p, _)| used_by_others(&ctx, &cat, m, p)).map(|(_, p)| p.clone()).collect();
             let _hold = safe::Hold::new(needed);
@@ -585,6 +623,7 @@ fn do_action<R: Runtime>(app: &AppHandle<R>, m: &Mod, install: bool, purge: bool
         }
     })();
     if let Err(e) = changed {
+        let e = reason::hide_paths(&e);
         if paths.is_empty() {
             snap.forget();
             return Err(e);
@@ -857,6 +896,27 @@ fn turn(m: &Mod) -> (bool, bool) {
     (m.needs.is_some(), m.before.is_none())
 }
 
+/// Text for support: what failed, versions and folders. The name of the Windows user is not in it.
+#[tauri::command]
+fn error_report(app: AppHandle, ids: Vec<String>, text: String) -> String {
+    let ov = build_overview(&app);
+    let one = |m: &ModView| format!("{} {} ({}{})", m.id, m.version, m.status, if m.installed_version.is_empty() { String::new() } else { format!(", was {}", m.installed_version) });
+    let list = |f: &dyn Fn(&&ModView) -> bool| ov.mods.iter().filter(f).map(one).collect::<Vec<_>>().join(", ");
+    let rows = [
+        ("Launcher", ov.launcher_version.clone()),
+        ("Mod", list(&|m| ids.contains(&m.id))),
+        ("Error", text),
+        ("DCS", format!("{} {}", ov.env.version, ov.env.edition)),
+        ("DCS folder", ov.env.dcs_path.clone()),
+        ("Saved Games", ov.env.saved_games.clone()),
+        ("Mods folder", ov.mods_dir.clone()),
+        ("Installed", list(&|m| !m.installed_version.is_empty() || matches!(m.status.as_str(), "installed" | "broken" | "update"))),
+    ];
+    let all = rows.iter().map(|(k, v)| format!("{k}: {}", v.trim())).collect::<Vec<_>>().join("\r\n");
+    let user = std::env::var("USERPROFILE").unwrap_or_default();
+    reason::hide_user(&all, &[std::env::var("USERNAME").unwrap_or_default().as_str(), user.rsplit('\\').next().unwrap_or("")])
+}
+
 #[tauri::command]
 async fn reinstall_all(app: AppHandle) -> Result<Overview, String> {
     let a2 = app.clone();
@@ -983,6 +1043,7 @@ fn main() {
             cleanup_info,
             cleanup_run,
             open_path,
+            error_report,
             open_browser,
             updater::launcher_update_info,
             updater::launcher_update_apply
@@ -1053,6 +1114,53 @@ mod tests {
         }
         // the list of a launcher that does not know about it yet
         assert_eq!(catalog::builtin().reinstall, 0);
+    }
+
+    #[test]
+    fn a_game_without_its_key_lists_is_noticed() {
+        let root = std::env::temp_dir().join(format!("hw-lost-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let ctx = Ctx { dcs: root.join("dcs"), sg: root.join("sg") };
+        let mut cat = catalog::builtin();
+        cat.modules[0].id = "FC".into();
+        cat.modules[0].check = "Mods\\aircraft\\MiG-29\\Input\\mig-29c".into();
+        let key = |plane: &str, x: &str| format!("DCS:Mods\\aircraft\\{plane}\\{x}\\default.lua");
+        let mut m = a_mod("x", "1", vec![]);
+        m.module = "FC".into();
+        // a key list of another aircraft is not needed
+        m.guard = vec![key("Su-27", "Input\\su-27\\keyboard"), key("MiG-29", "Input\\mig-29c\\keyboard"), key("MiG-29", "Input\\mig-29c\\joystick")];
+        for (lost, x) in [("keyboard/default.lua", "keyboard"), ("joystick/default.lua", "joystick")] {
+            assert_eq!(lost_game_file(&ctx, &cat, &m).as_deref(), Some(lost));
+            let p = ctx.resolve(&key("MiG-29", &format!("Input\\mig-29c\\{x}")), &m);
+            std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+            std::fs::write(p, "return res").unwrap();
+        }
+        assert_eq!(lost_game_file(&ctx, &cat, &m), None);
+        m.module = "ALL".into();
+        assert_eq!(lost_game_file(&ctx, &cat, &m), None);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// The real PowerShell: the reason comes to the screen without folders.
+    #[cfg(windows)]
+    #[test]
+    fn the_reason_of_an_installer_is_told() {
+        let d = std::env::temp_dir().join(format!("hw-why-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        let ctx = Ctx { dcs: "D:\\DCS World".into(), sg: "C:\\x".into() };
+        let run = |text: &str| {
+            std::fs::write(d.join("i.ps1"), text).unwrap();
+            run_ps1(&ctx, &d, "i.ps1", &[], &Some("-DcsPath".into()), &None)
+        };
+        let p = "param([string]$DcsPath)\r\n";
+        assert!(run(&format!("{p}Write-Host \"ERROR: not me\"")).is_ok());
+        let told = run(&format!("{p}Write-Host \"\"; Write-Host \"ERROR: File not found: $DcsPath\\Input\\default.lua\" -ForegroundColor Red; exit 1")).unwrap_err();
+        assert!(told.contains("File not found: default.lua.") && !told.contains("World"), "{told}");
+        let thrown = run(&format!("{p}throw \"no return in '$DcsPath\\a.lua'\"")).unwrap_err();
+        assert!(thrown.contains("no return in 'a.lua'"), "{thrown}");
+        let silent = run(&format!("{p}exit 3")).unwrap_err();
+        assert!(silent.contains('3') && !silent.contains("{1}"), "{silent}");
+        let _ = std::fs::remove_dir_all(&d);
     }
 
     #[test]
