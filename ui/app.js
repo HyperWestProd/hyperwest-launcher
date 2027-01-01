@@ -83,6 +83,7 @@ async function act(ids, action) {
     catch (e) {
       if (String(e) === KEY_REQUIRED) { key = true; break; }
       appendLog(String(e));
+      failed(id, e, !bad.length);
       bad.push(ids.length > 1 ? `${byId(id).title}: ${e}` : String(e));
     }
   }
@@ -104,8 +105,9 @@ async function reinstallAll() {
   busy = 'all';
   openLog();
   render();
+  const from = $('log').textContent.length;
   let err = null;
-  try { ov = await call('reinstall_all'); } catch (e) { err = String(e); ov = await call('get_overview'); }
+  try { ov = await call('reinstall_all'); } catch (e) { err = String(e); failed('', `${err}\n${$('log').textContent.slice(from).trim()}`, true); ov = await call('get_overview'); }
   busy = null;
   render();
   if (err === KEY_REQUIRED) return keyThenRefresh();
@@ -146,6 +148,23 @@ async function setLang(l) {
   ov = await call('get_overview'); // catalog texts in the new language
   render();
 }
+
+// ------------------------------------------------------------ report for support
+let fails = []; // what the last run could not do: { id, text }
+function failed(id, e, first) {
+  if (first) fails = [];
+  fails.push({ id, text: String(e) });
+  $('logCopy').hidden = false;
+}
+const reportBtn = () => (fails.length ? ` <button class="rep" data-report>${esc(tr('rep_copy'))}</button>` : '');
+async function copyReport() {
+  try {
+    const text = await call('error_report', { ids: fails.map((f) => f.id), text: fails.map((f) => (fails.length > 1 ? `${f.id}: ${f.text}` : f.text)).join('\n') });
+    await navigator.clipboard.writeText(text);
+    toast(tr('rep_done'));
+  } catch (e) { toast(tr('rep_fail', e), true); }
+}
+document.addEventListener('click', (ev) => { if (ev.target.closest('[data-report]')) { ev.stopPropagation(); copyReport(); } });
 
 // ------------------------------------------------------------ log
 function openLog() { $('logbox').classList.add('open'); }
@@ -188,6 +207,7 @@ function renderTop() {
   $('brandSub').textContent = '· ' + tr('brand_sub');
   $('logTitle').textContent = tr('log');
   $('logClose').textContent = tr('hide');
+  $('logCopy').textContent = tr('rep_copy');
   put($('langs'), ['en', 'uk', 'ru'].map((l) => `<button class="${LANG === l ? 'on' : ''}" data-lang="${l}" title="${l.toUpperCase()}">${FLAGS[l]}</button>`).join(''));
   const e = ov.env;
   let color = 'var(--ok)', text;
@@ -1035,12 +1055,13 @@ function demo(cmd, args) {
     return demo('cleanup_info').then((i) => { const sum = (f) => i.items.filter((x) => args.ids.includes(x.id) && f(x)).reduce((a, x) => a + x.size, 0);
       const r = { freed: sum((x) => x.id !== 'tracks'), binned: args.ids.includes('tracks') ? 9e8 : 0, skipped: 0, no_bin: false }; args.ids.forEach((x) => demo.cleaned.add(x)); return r; });
   }
+  if (cmd === 'error_report') return Promise.resolve(`Launcher: ${d.launcher_version}\nMod: ${args.ids}\nError: ${args.text}`);
   if (cmd === 'run_action') return (async () => {
     const wait = (ms) => new Promise((r) => setTimeout(r, ms)), gone = args.action === 'uninstall', m = d.mods.find((x) => x.id === args.modId);
     if (!gone && !needOk(m)) throw tr('ch_first', m.needs.min); // the program itself refuses too, not only the button
     if (!gone) for (let k = 0; k <= 100; k += 20) { onStage(m.id, k); await wait(60); }
     for (const x of ['copy', gone ? 'remove' : 'install', 'check']) { onStage(m.id, x); await wait(300); }
-    if (!gone && location.hash.includes('fail') && m.module === 'Su-27') { onStage(m.id, 'back'); await wait(400); throw 'Мод не прошёл проверку после установки. Всё возвращено как было.'; }
+    if (!gone && location.hash.includes('fail') && m.module === 'Su-27') { onStage(m.id, 'back'); await wait(400); throw 'Установщик остановился (код 1). Причина: The package is incomplete: M29Video.dll is missing. Всё возвращено как было.'; }
     m.status = gone ? 'not_installed' : 'installed'; m.installed_version = gone ? '' : m.version; m.stale = false; if (m.web) m.web_ready = m.can_purge = !gone;
     return d;
   })();

@@ -384,6 +384,7 @@ button.bx:hover i{border-color:#fff}.bx i.on{background:linear-gradient(135deg,#
 .pfoot .btn{width:100%;justify-content:center;height:46px;padding:0 10px}
 .pfoot small{display:block;text-align:center;font-size:12px;color:#BCC6D4;margin-top:7px}
 .pres{max-height:92px;overflow:auto;display:flex;gap:8px;font-size:12.5px;line-height:1.35;color:#C9F5E2;margin-bottom:9px}.pres svg{flex:none;color:var(--ok);margin-top:1px}
+.rep{display:inline;border:0;background:none;padding:0;font:inherit;font-weight:600;color:#fff;text-decoration:underline;cursor:pointer}
 .wbox.rm{width:560px}.rmc{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:4px}
 .rmc>div{border-radius:16px;background:var(--card2);padding:14px 16px;font-size:13.5px}.rmc ul{list-style:none;display:grid;gap:8px;margin-top:10px;color:#C6CEDA}
 .rmc li{display:flex;gap:8px;line-height:1.35}.rmc li svg{flex:none;margin-top:2px}.keep svg{color:var(--ok)}

@@ -2,7 +2,8 @@
 // Russian and Ukrainian plural: 1 модуль, 2 модуля, 5 модулей
 const many = (n, one, few, lots) => (n % 10 === 1 && n % 100 !== 11 ? one : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? few : lots);
 const L = {
-  ru: { nd_with: 'вместе с iPad', nd_why: 'Без iPad этого самолёта бомбы не ставятся',
+  ru: { rep_copy: 'Скопировать отчёт', rep_done: 'Отчёт скопирован. Вставь его в сообщение нам.', rep_fail: (e) => `Не получилось скопировать: ${e}`,
+    nd_with: 'вместе с iPad', nd_why: 'Без iPad этого самолёта бомбы не ставятся',
     mu_t: 'Обнови свои моды', mu_d: 'Вышло большое обновление. Старые версии модов могут работать неправильно, поэтому их нужно один раз поставить заново. Закрой DCS и нажми кнопку, остальное лаунчер сделает сам.', mu_keep: 'Твои настройки и точки останутся.', mu_go: (n) => `Переустановить (${n})`, mu_later: 'Позже',
     mu_bad_t: 'Обновилось не всё', mu_bad_d: 'Моды ниже остались старыми. Исправь причину и попробуй ещё раз.', mu_done: 'Готово, все твои моды свежие.', mu_ban_t: (n) => `Старых модов: ${n}`, mu_ban_d: 'Их нужно переустановить, иначе они могут работать неправильно.', mu_ban_b: 'Переустановить',
     nw_t: 'Что нового', nw_show: 'Показать последнее обновление', nw_open: 'Открыть мод', nw_done: 'Готово',
@@ -77,7 +78,8 @@ const L = {
     pf_note: (n) => `Переставлю ${n} ${many(n, 'мод', 'мода', 'модов')}. Настройки игры и кнопки не трогаю. Перед этим закрой DCS.`, pf_later: 'Позже', pf_own: 'Выбрать самому', pf_go: 'Исправить', pf_run: 'Меняю папки', pf_ok_t: 'Готово, папки правильные', pf_ok_d: 'Можно запускать DCS.', pf_part_t: 'Папки правильные, но не всё получилось', pf_failed: (x) => `Не поставились: ${x}. Открой мод и нажми «Установить».`, pf_left: (x) => `В старой папке остались: ${x}.`, pf_close: 'Отлично',
     ps_files: 'Готовлю файлы модов', ps_remove: 'Убираю моды из старой папки', ps_paths: 'Ставлю правильные папки', ps_mod: (x) => `Ставлю заново: ${x}`,
   },
-  uk: { nd_with: 'разом з iPad', nd_why: 'Без iPad цього літака бомби не ставляться',
+  uk: { rep_copy: 'Скопіювати звіт', rep_done: 'Звіт скопійовано. Встав його в повідомлення нам.', rep_fail: (e) => `Не вдалося скопіювати: ${e}`,
+    nd_with: 'разом з iPad', nd_why: 'Без iPad цього літака бомби не ставляться',
     mu_t: 'Онови свої моди', mu_d: 'Вийшло велике оновлення. Старі версії модів можуть працювати неправильно, тому їх треба один раз поставити заново. Закрий DCS і натисни кнопку, решту лаунчер зробить сам.', mu_keep: 'Твої налаштування та точки залишаться.', mu_go: (n) => `Перевстановити (${n})`, mu_later: 'Пізніше',
     mu_bad_t: 'Оновилося не все', mu_bad_d: 'Моди нижче залишилися старими. Виправ причину та спробуй ще раз.', mu_done: 'Готово, усі твої моди свіжі.', mu_ban_t: (n) => `Старих модів: ${n}`, mu_ban_d: 'Їх треба перевстановити, інакше вони можуть працювати неправильно.', mu_ban_b: 'Перевстановити',
     nw_t: 'Що нового', nw_show: 'Показати останнє оновлення', nw_open: 'Відкрити мод', nw_done: 'Готово',
@@ -152,7 +154,8 @@ const L = {
     pf_note: (n) => `Переставлю ${n} ${many(n, 'мод', 'моди', 'модів')}. Налаштування гри та кнопки не чіпаю. Перед цим закрий DCS.`, pf_later: 'Пізніше', pf_own: 'Вибрати самому', pf_go: 'Виправити', pf_run: 'Міняю теки', pf_ok_t: 'Готово, теки правильні', pf_ok_d: 'Можна запускати DCS.', pf_part_t: 'Теки правильні, але не все вдалося', pf_failed: (x) => `Не встановилися: ${x}. Відкрий мод і натисни «Встановити».`, pf_left: (x) => `У старій теці залишилися: ${x}.`, pf_close: 'Чудово',
     ps_files: 'Готую файли модів', ps_remove: 'Прибираю моди зі старої теки', ps_paths: 'Ставлю правильні теки', ps_mod: (x) => `Ставлю заново: ${x}`,
   },
-  en: { nd_with: 'with the iPad', nd_why: 'The bombs need the iPad of the same aircraft',
+  en: { rep_copy: 'Copy report', rep_done: 'Report copied. Paste it into a message to us.', rep_fail: (e) => `Could not copy: ${e}`,
+    nd_with: 'with the iPad', nd_why: 'The bombs need the iPad of the same aircraft',
     mu_t: 'Update your mods', mu_d: 'A big update is out. Old versions of the mods may not work properly, so they have to be installed again once. Close DCS and press the button, the launcher does the rest.', mu_keep: 'Your settings and points stay.', mu_go: (n) => `Reinstall (${n})`, mu_later: 'Later',
     mu_bad_t: 'Not everything was updated', mu_bad_d: 'The mods below are still old. Fix the cause and try again.', mu_done: 'Done, all your mods are up to date.', mu_ban_t: (n) => `Old mods: ${n}`, mu_ban_d: 'They have to be installed again, or they may not work properly.', mu_ban_b: 'Reinstall',
     nw_t: 'What’s new', nw_show: 'Show the last update', nw_open: 'Open the mod', nw_done: 'Done',
