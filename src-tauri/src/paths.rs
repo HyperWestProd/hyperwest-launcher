@@ -96,9 +96,17 @@ pub fn why_mods(s: &str) -> &'static str {
         "insg"
     } else if up(p, is_dcs_dir).is_some() {
         "ingame"
+    } else if up(p, is_downloads).is_some() {
+        "inmods"
     } else {
         ""
     }
+}
+
+/// "HyperWest Mods\packages": the launcher's own downloads. Moving them into a folder below would copy them into themselves without end.
+fn is_downloads(p: &Path) -> bool {
+    let named = |p: &Path, n: &str| p.file_name().is_some_and(|x| x.to_string_lossy().eq_ignore_ascii_case(n));
+    named(p, "packages") && p.parent().is_some_and(|up| named(up, crate::state::MODS_FOLDER))
 }
 
 pub fn check(s: &Settings) -> Bad {
@@ -245,7 +253,7 @@ pub fn switch(st: &mut State, old: &Settings, new: &Settings, works: impl Fn(&st
 
 /// Moves downloaded mods to the new folder. What cannot be moved is downloaded again later, so there are no errors here.
 pub fn move_packages(from: &Path, to: &Path) {
-    if same(from, to) {
+    if same(from, to) || up(to, |d| same(d, &from.join("packages"))).is_some() {
         return;
     }
     let (a, b) = (from.join("packages"), to.join("packages"));
@@ -370,6 +378,11 @@ mod tests {
         assert_eq!(why_mods(&t.s("user/Saved Games/DCS/Mods")), "insg");
         assert_eq!(why_mods(&t.s("no/such/folder")), "nodir");
         assert_eq!(why_mods(""), "nodir");
+        t.put("user/Documents/HyperWest Mods/packages/ipad/1.6/installer/install.ps1");
+        for p in ["packages", "packages/ipad", "packages/ipad/1.6", "packages/ipad/1.6/installer"] {
+            assert_eq!(why_mods(&t.s(&format!("user/Documents/HyperWest Mods/{p}"))), "inmods", "{p}");
+        }
+        assert_eq!(why_mods(&t.s("user/Documents/HyperWest Mods")), "");
         assert_eq!(why_mods("Mods"), "nodir");
     }
 
@@ -444,6 +457,12 @@ mod tests {
         move_packages(&t.0.join("game/HyperWest Mods"), &t.0.join("docs/HyperWest Mods"));
         assert!(t.0.join("docs/HyperWest Mods/packages/ipad/7.5/files/a.lua").is_file());
         assert!(!t.0.join("game/HyperWest Mods").exists() && near.exists());
+
+        // into a downloaded mod itself: nothing is copied and nothing is lost
+        t.put("self/HyperWest Mods/packages/ipad/1.6/.hw_ready");
+        let inner = t.0.join("self/HyperWest Mods/packages/ipad/1.6/HyperWest Mods");
+        move_packages(&t.0.join("self/HyperWest Mods"), &inner);
+        assert!(t.0.join("self/HyperWest Mods/packages/ipad/1.6/.hw_ready").is_file() && !inner.exists());
 
         // copies of files saved after a failure are never thrown away
         t.put("old/HyperWest Mods/snapshots/ipad.kept/0");
