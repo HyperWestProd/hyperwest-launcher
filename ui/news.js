@@ -58,7 +58,7 @@ const planeOf = (m) => (m.module === 'ALL' ? '' : ` · ${planeName(m)}`);
 
 // Called when the list of mods has changed. Says whether one of the windows is open.
 function afterUpdate() {
-  if (busy || gate || boot || wiz || fixer || ask) return;
+  if (busy || gate || boot || wiz || fixer || heal || ask) return;
   const old = staleMods();
   if (!old.length) must = null;
   else if (!must && ov.env.dcs_found && !badSaved().length) must = { run: false, bad: [], later: false };

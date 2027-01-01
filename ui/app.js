@@ -156,7 +156,7 @@ function failed(id, e, first) {
   fails.push({ id, text: String(e) });
   $('logCopy').hidden = false;
 }
-const reportBtn = () => (fails.length ? ` <button class="rep" data-report>${esc(tr('rep_copy'))}</button>` : '');
+const reportBtn = () => (fails.length ? `<span class="hrow">${healBtn()}</span><button class="rep" data-report>${esc(tr('rep_copy'))}</button>` : '');
 async function copyReport() {
   try {
     const text = await call('error_report', { ids: fails.map((f) => f.id), text: fails.map((f) => (fails.length > 1 ? `${f.id}: ${f.text}` : f.text)).join('\n') });
@@ -230,6 +230,7 @@ function renderSide() {
     nav('mymods', 'box', tr('mymods'), brokenN ? `<span class="b">${brokenN}</span>` : '') +
     nav('updates', 'upd', tr('updates'), updN ? `<span class="b" style="background:var(--acc)">${updN}</span>` : '') +
     nav('cleanup', 'broom', tr('cleanup')) +
+    `<button class="nav n-heal" data-heal="all" ${busy ? 'disabled' : ''}>${flask('tiny', 20)}${esc(tr('h_nav'))}</button>` +
     `<div class="sh">${esc(tr('mods'))}</div>` +
     ov.families.map((f) => `<button class="mini ${page.name === 'family' && page.id === f.id ? 'on' : ''}" style="${tint(f)}" data-fam="${esc(f.id)}">${tile(f, 'xs', 21)}${esc(shortName(f))}${sideCount(f)}</button>${sidePlanes(f)}`).join('') +
     `<div class="foot">${nav('settings', 'gear', tr('settings'))}Launcher ${esc(ov.launcher_version)}${lu && lu.available
@@ -851,6 +852,7 @@ function overHtml() {
   if (boot) return renderBoot();
   if (wiz && wiz.first) return renderFirst();
   if (fixer) return renderFixer();
+  if (heal) return renderHeal();
   if (page.name === 'family' && view.big && PAGES[curKey()]) return renderBig();
   if (ask) return renderRemove();
   if (must && !must.later) return renderMust();
@@ -1056,6 +1058,7 @@ function demo(cmd, args) {
       const r = { freed: sum((x) => x.id !== 'tracks'), binned: args.ids.includes('tracks') ? 9e8 : 0, skipped: 0, no_bin: false }; args.ids.forEach((x) => demo.cleaned.add(x)); return r; });
   }
   if (cmd === 'error_report') return Promise.resolve(`Launcher: ${d.launcher_version}\nMod: ${args.ids}\nError: ${args.text}`);
+  if (cmd.startsWith('heal_')) return demoHeal(cmd, args, d);
   if (cmd === 'run_action') return (async () => {
     const wait = (ms) => new Promise((r) => setTimeout(r, ms)), gone = args.action === 'uninstall', m = d.mods.find((x) => x.id === args.modId);
     if (!gone && !needOk(m)) throw tr('ch_first', m.needs.min); // the program itself refuses too, not only the button

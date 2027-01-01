@@ -203,7 +203,7 @@ async function toggleList(fid) {
 }
 
 // ------------------------------------------------------------ work
-function onStage(id, s) { if (prog && prog[id] !== undefined) { prog[id] = s; drawList(); } }
+function onStage(id, s) { if (prog && prog[id] !== undefined) { prog[id] = s; if (heal) healStage(s); else drawList(); } }
 
 // One aircraft after another. A failure of one is taken back by the Rust side and does not stop the others.
 async function runPlanes(ids, action) {
