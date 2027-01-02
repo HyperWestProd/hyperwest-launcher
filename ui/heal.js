@@ -8,18 +8,19 @@ const H_OPEN = { folders: 1, disk: 1, other_place: 1, key: 1 }; // these buttons
 const HT = {
   ru: {
     h_nav: 'Вылечить моды', h_try: 'Попробовать починить', h_close: 'Закрыть', h_again: 'Проверить ещё раз', h_heal: 'Вылечить', h_heal_n: (n) => `Вылечить всё (${n})`,
-    h_ask_t: 'Привет, я Кира. Починим?', h_ask_d: 'Нажми кнопку, и я проверю моды, папки, файлы DCS и логи. Без твоего согласия ничего не меняю.', h_go: 'Начать анализ',
+    h_ask_t: 'Починим моды?', h_ask_d: 'Проверю моды, папки, файлы DCS и логи. Без твоего согласия ничего не меняю.', h_go: 'Начать анализ',
     h_scan_t: 'Ищу, что болит', h_places: 'Папки и запущенные программы', h_computer: 'Место на диске и доступ к файлам', h_game: 'Файлы самолётов в DCS', h_mods: 'Файлы модов', h_internet: 'Связь с сервером модов', h_logs: 'Логи DCS',
-    h_found_t: (n) => `Нашла ${n} ${many(n, 'проблему', 'проблемы', 'проблем')}`, h_found_d: 'Отмеченное колбой вылечу сама. Остальное подскажу, как сделать.', h_found_dcs: 'Сначала закрой DCS, потом вылечу остальное.', h_found_you: 'Здесь нужна твоя помощь. Сделай по подсказке и нажми «Проверить ещё раз».',
+    h_found_t: (n) => `Нашла ${n} ${many(n, 'проблему', 'проблемы', 'проблем')}`, h_found_d: 'Отмеченное колбой вылечу сама. Остальное подскажу, как сделать.', h_found_dcs: 'Сначала закрой DCS, потом вылечу остальное.', h_found_you: 'Сама это сделать не могу. Сделай по подсказке и нажми «Проверить ещё раз».',
     h_fix_t: 'Лечу', h_fix_d: 'Не закрывай лаунчер и не запускай DCS.',
     h_ok_t: 'Готово, проверяй!', h_ok_d: 'Запусти DCS и посмотри. Если проблема осталась, нажми «Не помогло».', h_ok_did: 'Что я сделала',
-    h_tips_t: 'Поломок не нашла', h_tips_d: 'Папки и файлы в порядке. Попробуй по порядку:',
+    h_tips_t: 'Странно, поломок не нашла', h_tips_d: 'Папки и файлы в порядке. Попробуй по порядку:',
     h_tips: ['Полностью закрой DCS и перезагрузи компьютер.', 'Открой антивирус и посмотри карантин. Если там есть файлы HyperWest Mods, верни их.', 'Зайди в одиночную миссию. Если там мод работает, а на сервере нет, значит сервер не пускает изменённые файлы.', 'Проверь кнопки мода в настройках управления DCS.', 'Если ставил другие моды на этот же самолёт, убери их на время.'],
     h_done: 'Сделал, проверь ещё раз',
-    h_pack_t: 'Нужна помощь автора', h_pack_d: 'Сама не справилась. Соберу всё в один файл: ошибку, состояние модов, логи DCS и последних вылетов. Сохрани его и отправь нам.', h_pack_in: 'Отчёт сохранится на рабочий стол. Имя пользователя Windows, IP-адреса, почту и ссылки я уберу. Игровые ники и названия миссий в логах останутся.',
-    h_save: 'Сохранить отчёт', h_packing: 'Собираю отчёт', h_report: 'Собрать отчёт', h_saved_t: 'Отчёт сохранён', h_saved_d: 'Отправь этот файл нам в Telegram или Discord. По нему видно, что пошло не так.', h_folder: 'Показать файл', h_file: 'Отчёт HyperWest',
+    h_pack_t: 'Сама не справилась', h_pack_d: 'Сохрани отчёт и отправь его нам. По нему мы найдём причину.', h_pack_in: 'Имя пользователя Windows, IP-адреса, почту и ссылки я уберу. Игровые ники и названия миссий в логах останутся.',
+    h_save: 'Сохранить отчёт', h_packing: 'Собираю отчёт', h_report: 'Собрать отчёт', h_saved_t: 'Теперь отправь отчёт', h_saved_d: 'Файл готов. Перетащи его в чат в Telegram или Discord.', h_folder: 'Показать файл', h_file: 'Отчёт HyperWest',
     h_err: (e) => `Не получилось: ${e}`, h_did_mod: (x) => `Поставила заново: ${x}`, h_did_web_on: 'Закрыла зависший браузер iPad', h_did_read_only: 'Открыла файлы для записи', h_did_dcs_on: 'Закрыла DCS',
     h_scan_d: 'Обычно это занимает меньше минуты.', h_scanning: 'Анализ', h_healing: 'Лечу', h_fine: 'Отлично', h_nohelp: 'Не помогло', h_saveas: 'Выбрать папку', h_on_desk: 'На рабочем столе', h_in_folder: 'Здесь',
+    h_pack_do: ['Нажми «Сохранить отчёт». Файл ляжет на рабочий стол.', 'Отправь его нам в Telegram или Discord.'], h_you_t: 'Нужна твоя помощь', h_err_t: 'Ошибка',
     f: {
       dcs_on: ['DCS запущен', 'Пока игра открыта, моды не поставить. Если её не видно, она зависла в фоне. Несохранённое в игре пропадёт.', 'Закрыть DCS'],
       web_on: ['Завис браузер iPad', 'Он держит файлы мода и мешает установке.'],
@@ -43,18 +44,19 @@ const HT = {
   },
   uk: {
     h_nav: 'Вилікувати моди', h_try: 'Спробувати полагодити', h_close: 'Закрити', h_again: 'Перевірити ще раз', h_heal: 'Вилікувати', h_heal_n: (n) => `Вилікувати все (${n})`,
-    h_ask_t: 'Привіт, я Кіра. Полагодимо?', h_ask_d: 'Натисни кнопку, і я перевірю моди, теки, файли DCS і логи. Без твоєї згоди нічого не змінюю.', h_go: 'Почати аналіз',
+    h_ask_t: 'Полагодимо моди?', h_ask_d: 'Перевірю моди, теки, файли DCS і логи. Без твоєї згоди нічого не змінюю.', h_go: 'Почати аналіз',
     h_scan_t: 'Шукаю, що болить', h_places: 'Теки та запущені програми', h_computer: 'Місце на диску й доступ до файлів', h_game: 'Файли літаків у DCS', h_mods: 'Файли модів', h_internet: 'Звʼязок із сервером модів', h_logs: 'Логи DCS',
-    h_found_t: (n) => `Знайшла ${n} ${many(n, 'проблему', 'проблеми', 'проблем')}`, h_found_d: 'Позначене колбою вилікую сама. Решту підкажу, як зробити.', h_found_dcs: 'Спочатку закрий DCS, потім вилікую решту.', h_found_you: 'Тут потрібна твоя допомога. Зроби за підказкою й натисни «Перевірити ще раз».',
+    h_found_t: (n) => `Знайшла ${n} ${many(n, 'проблему', 'проблеми', 'проблем')}`, h_found_d: 'Позначене колбою вилікую сама. Решту підкажу, як зробити.', h_found_dcs: 'Спочатку закрий DCS, потім вилікую решту.', h_found_you: 'Сама це зробити не можу. Зроби за підказкою й натисни «Перевірити ще раз».',
     h_fix_t: 'Лікую', h_fix_d: 'Не закривай лаунчер і не запускай DCS.',
     h_ok_t: 'Готово, перевіряй!', h_ok_d: 'Запусти DCS і подивись. Якщо проблема лишилася, натисни «Не допомогло».', h_ok_did: 'Що я зробила',
-    h_tips_t: 'Поломок не знайшла', h_tips_d: 'Теки й файли в порядку. Спробуй по черзі:',
+    h_tips_t: 'Дивно, поломок не знайшла', h_tips_d: 'Теки й файли в порядку. Спробуй по черзі:',
     h_tips: ['Повністю закрий DCS і перезавантаж компʼютер.', 'Відкрий антивірус і подивись карантин. Якщо там є файли HyperWest Mods, поверни їх.', 'Зайди в одиночну місію. Якщо там мод працює, а на сервері ні, значить сервер не пускає змінені файли.', 'Перевір кнопки мода в налаштуваннях керування DCS.', 'Якщо ставив інші моди на цей самий літак, прибери їх на час.'],
     h_done: 'Зробив, перевір ще раз',
-    h_pack_t: 'Потрібна допомога автора', h_pack_d: 'Сама не впоралася. Зберу все в один файл: помилку, стан модів, логи DCS і останніх вильотів. Збережи його й надішли нам.', h_pack_in: 'Звіт збережеться на робочий стіл. Імʼя користувача Windows, IP-адреси, пошту й посилання я приберу. Ігрові ніки та назви місій у логах залишаться.',
-    h_save: 'Зберегти звіт', h_packing: 'Збираю звіт', h_report: 'Зібрати звіт', h_saved_t: 'Звіт збережено', h_saved_d: 'Надішли цей файл нам у Telegram або Discord. За ним видно, що пішло не так.', h_folder: 'Показати файл', h_file: 'Звіт HyperWest',
+    h_pack_t: 'Сама не впоралася', h_pack_d: 'Збережи звіт і надішли його нам. За ним ми знайдемо причину.', h_pack_in: 'Імʼя користувача Windows, IP-адреси, пошту й посилання я приберу. Ігрові ніки та назви місій у логах залишаться.',
+    h_save: 'Зберегти звіт', h_packing: 'Збираю звіт', h_report: 'Зібрати звіт', h_saved_t: 'Тепер надішли звіт', h_saved_d: 'Файл готовий. Перетягни його в чат у Telegram або Discord.', h_folder: 'Показати файл', h_file: 'Звіт HyperWest',
     h_err: (e) => `Не вдалося: ${e}`, h_did_mod: (x) => `Встановила заново: ${x}`, h_did_web_on: 'Закрила завислий браузер iPad', h_did_read_only: 'Відкрила файли для запису', h_did_dcs_on: 'Закрила DCS',
     h_scan_d: 'Зазвичай це займає менше хвилини.', h_scanning: 'Аналіз', h_healing: 'Лікую', h_fine: 'Чудово', h_nohelp: 'Не допомогло', h_saveas: 'Вибрати теку', h_on_desk: 'На робочому столі', h_in_folder: 'Тут',
+    h_pack_do: ['Натисни «Зберегти звіт». Файл зʼявиться на робочому столі.', 'Надішли його нам у Telegram або Discord.'], h_you_t: 'Потрібна твоя допомога', h_err_t: 'Помилка',
     f: {
       dcs_on: ['DCS запущено', 'Поки гра відкрита, моди не встановити. Якщо її не видно, вона зависла у фоні. Незбережене в грі пропаде.', 'Закрити DCS'],
       web_on: ['Завис браузер iPad', 'Він тримає файли мода й заважає встановленню.'],
@@ -78,18 +80,19 @@ const HT = {
   },
   en: {
     h_nav: 'Heal my mods', h_try: 'Try to fix it', h_close: 'Close', h_again: 'Check again', h_heal: 'Heal', h_heal_n: (n) => `Heal everything (${n})`,
-    h_ask_t: 'Hi, I am Kira. Shall we fix it?', h_ask_d: 'Press the button, and I will check the mods, folders, DCS files and logs. I change nothing without your consent.', h_go: 'Start the check',
+    h_ask_t: 'Shall we fix the mods?', h_ask_d: 'I will check the mods, folders, DCS files and logs. I change nothing without your consent.', h_go: 'Start the check',
     h_scan_t: 'Looking for what hurts', h_places: 'Folders and running programs', h_computer: 'Disk space and access to files', h_game: 'Aircraft files in DCS', h_mods: 'Files of the mods', h_internet: 'Connection to the mod server', h_logs: 'DCS logs',
-    h_found_t: (n) => `I found ${n} problem${n === 1 ? '' : 's'}`, h_found_d: 'I heal the ones marked with a flask. For the rest I tell you what to do.', h_found_dcs: 'Close DCS first, then I heal the rest.', h_found_you: 'I need your help here. Follow the hint and press “Check again”.',
+    h_found_t: (n) => `I found ${n} problem${n === 1 ? '' : 's'}`, h_found_d: 'I heal the ones marked with a flask. For the rest I tell you what to do.', h_found_dcs: 'Close DCS first, then I heal the rest.', h_found_you: 'I cannot do this myself. Follow the hint and press “Check again”.',
     h_fix_t: 'Healing', h_fix_d: 'Do not close the launcher and do not start DCS.',
     h_ok_t: 'Done, try it!', h_ok_d: 'Start DCS and take a look. If the problem is still there, press “It did not help”.', h_ok_did: 'What I did',
-    h_tips_t: 'I found nothing broken', h_tips_d: 'The folders and files are fine. Try this, one by one:',
+    h_tips_t: 'Strange, nothing is broken', h_tips_d: 'The folders and files are fine. Try this, one by one:',
     h_tips: ['Close DCS completely and restart the computer.', 'Open your antivirus and look into the quarantine. If files of HyperWest Mods are there, restore them.', 'Start a single player mission. If the mod works there but not on a server, the server does not accept changed files.', 'Check the keys of the mod in the DCS control settings.', 'If you have other mods for the same aircraft, take them off for a while.'],
     h_done: 'Done, check again',
-    h_pack_t: 'The author has to help', h_pack_d: 'I could not do it myself. I will pack everything into one file: the error, the state of the mods, the DCS logs and the last flights. Save it and send it to us.', h_pack_in: 'The report goes to your desktop. I remove your Windows user name, IP addresses, mail and links. Player names and mission names stay in the logs.',
-    h_save: 'Save the report', h_packing: 'Packing the report', h_report: 'Make a report', h_saved_t: 'The report is saved', h_saved_d: 'Send this file to us on Telegram or Discord. It shows what went wrong.', h_folder: 'Show the file', h_file: 'HyperWest report',
+    h_pack_t: 'I could not fix it', h_pack_d: 'Save the report and send it to us. It shows us the cause.', h_pack_in: 'I remove your Windows user name, IP addresses, mail and links. Player names and mission names stay in the logs.',
+    h_save: 'Save the report', h_packing: 'Packing the report', h_report: 'Make a report', h_saved_t: 'Now send the report', h_saved_d: 'The file is ready. Drag it into the chat on Telegram or Discord.', h_folder: 'Show the file', h_file: 'HyperWest report',
     h_err: (e) => `It did not work: ${e}`, h_did_mod: (x) => `Installed again: ${x}`, h_did_web_on: 'Closed the stuck iPad browser', h_did_read_only: 'Opened the files for writing', h_did_dcs_on: 'Closed DCS',
     h_scan_d: 'It usually takes less than a minute.', h_scanning: 'Checking', h_healing: 'Healing', h_fine: 'Great', h_nohelp: 'It did not help', h_saveas: 'Choose a folder', h_on_desk: 'On your desktop', h_in_folder: 'Here',
+    h_pack_do: ['Press “Save the report”. The file goes to your desktop.', 'Send it to us on Telegram or Discord.'], h_you_t: 'I need your help', h_err_t: 'Error',
     f: {
       dcs_on: ['DCS is running', 'Mods cannot be installed while the game is open. If you do not see it, it is stuck in the background. Anything unsaved in the game is lost.', 'Close DCS'],
       web_on: ['The iPad browser is stuck', 'It holds the files of the mod and blocks the install.'],
@@ -128,39 +131,43 @@ const hVal = (x, ...a) => (typeof x === 'function' ? x(...a) : x);
 const autoFinds = () => heal.finds.filter((f) => f.fix === 'auto');
 function findRow(f, i) {
   const [t, d, b] = tr('f')[f.id] || [f.id, ''], auto = f.fix === 'auto';
-  return `<li class="${auto ? 'auto' : ''}"><i>${auto ? flask('tiny', 26) : I.warn('#FBBF24')}</i><div><b>${esc(hVal(t, f.arg))}</b><small>${esc(hVal(d, f.arg, f.err || ''))}</small>${b ? `<button class="btn s" data-hopen="${i}" ${busy ? 'disabled' : ''}>${esc(b)}</button>` : ''}</div></li>`;
+  return `<li class="${auto ? 'auto' : f.id === 'again' ? 'err' : ''}"><i>${auto ? flask('tiny', 26) : I.warn('#FBBF24')}</i><div><b>${esc(hVal(t, f.arg))}</b><small>${esc(hVal(d, f.arg, f.err || ''))}</small>${b ? `<button class="btn s" data-hopen="${i}" ${busy ? 'disabled' : ''}>${esc(b)}</button>` : ''}</div></li>`;
 }
 
-// Kira stands in the window: back (body, wing, katana) < the panel < front (her hand), so the hand comes out of the window and holds the flask.
+// The window stands in the middle, Kira is a picture at its right side; the left half is for the text, so nothing runs over her.
 // The frame is drawn once; healPaint changes only what is new, so nothing jumps and no animation starts again in the middle.
 const plus = (n, cls = '') => `<span class="hfx ${cls}" aria-hidden="true">${'<i></i>'.repeat(n)}</span>`;
-const renderHeal = () => `<div class="clask hk"><div class="kira" role="dialog" aria-modal="true" aria-label="${esc(tr('h_nav'))}">
-  <img class="kb" src="kira-back.webp" alt=""><div class="kp"><div class="htext"></div><div class="hfoot"></div></div>
-  <img class="kf" src="kira-front.webp" alt=""><div class="kh">${flask('', 120)}${plus(12)}</div><div class="kgo"></div>
-  <button class="ar x" data-h="close" aria-label="${esc(tr('h_close'))}">${I.cross('#fff')}</button></div></div>`;
+const alarm = '<svg class="alarm" viewBox="0 0 120 120" aria-hidden="true"><path d="M60 14 112 104H8z" fill="#FF2D46" stroke="#fff" stroke-width="7" stroke-linejoin="round"/><path d="M60 46v28" stroke="#fff" stroke-width="10" stroke-linecap="round"/><circle cx="60" cy="90" r="6" fill="#fff"/></svg>';
+const renderHeal = () => `<div class="clask hk"><div class="kira" role="dialog" aria-modal="true" aria-label="${esc(tr('h_nav'))}"><div class="kp">
+  <div class="khead"><div class="kh">${flask('', 92)}${alarm}${plus(10)}<span class="huh" aria-hidden="true"><i>?</i><i>?</i><i>?</i><i>?</i></span></div><div class="ktitle"></div></div>
+  <div class="htext"></div><div class="kgo"></div><div class="hfoot"></div></div>
+  <img class="kpic" src="kira.webp" alt=""><button class="ar x" data-h="close" aria-label="${esc(tr('h_close'))}">${I.cross('#fff')}</button></div></div>`;
+const errBox = (x) => (x ? `<div class="errb" role="alert"><b>${I.warn('#FF8A96')}${esc(tr('h_err_t'))}</b>${esc(x)}</div>` : '');
 
 function healPaint() {
   const box = document.querySelector('.kira'), h = heal;
   if (!h || !box) return;
   const s = h.step, work = s === 'scan' || s === 'fix' || !!h.packing;
-  const head = (t, d) => `<h2>${esc(t)}</h2>${d ? `<p class="hd">${esc(d)}</p>` : ''}`;
-  const err = h.err ? `<p class="ferr" role="alert">${esc(tr('h_err', h.err))}</p>` : '';
-  let body = '', main = null, side = []; // main: [action, text], side: the quiet buttons
-  if (s === 'ask') { body = head(tr('h_ask_t'), tr('h_ask_d')) + (h.text ? `<p class="hq">${esc(h.text)}</p>` : ''); main = ['scan', tr('h_go')]; }
+  let title = '';
+  const head = (t, d) => { title = `<h2>${esc(t)}</h2>${d ? `<p class="hd">${esc(d)}</p>` : ''}`; return ''; };
+  const err = h.err ? errBox(h.err) : '';
+  let mood = { ok: 'good', saved: 'you', pack: 'bad', tips: 'odd' }[s] || '', body = '', main = null, side = []; // main: [action, text], side: the quiet buttons
+  if (s === 'ask') { body = head(tr('h_ask_t'), tr('h_ask_d')) + errBox(h.text); main = ['scan', tr('h_go')]; }
   if (s === 'scan') { body = `${head(tr('h_scan_t'), tr('h_scan_d'))}<ul class="fsteps">${H_STEPS.map((x, i) => `<li class="${i < h.at ? 'ok' : i === h.at ? 'now' : ''}"><i>${i < h.at ? tickIcon : i === h.at ? spinner : ''}</i>${esc(tr('h_' + x))}</li>`).join('')}</ul>`; main = ['', tr('h_scanning')]; }
   if (s === 'found') {
     const dcs = h.finds.some((f) => f.id === 'dcs_on'), n = dcs ? 0 : autoFinds().length; // nothing can be installed while DCS runs
-    body = `${head(tr('h_found_t', h.finds.length), tr(dcs ? 'h_found_dcs' : n ? 'h_found_d' : 'h_found_you'))}<ul class="hfind">${h.finds.map(findRow).join('')}</ul>${err}`;
+    body = `${head(n ? tr('h_found_t', h.finds.length) : tr('h_you_t'), tr(dcs ? 'h_found_dcs' : n ? 'h_found_d' : 'h_found_you'))}<ul class="hfind">${h.finds.map(findRow).join('')}</ul>${err}`;
     main = n ? ['fix', n > 1 ? tr('h_heal_n', n) : tr('h_heal')] : ['scan', tr('h_again')];
+    mood = n ? '' : 'you';
     if (h.tries > 1) side = [['pack', tr('h_report')]];
   }
   if (s === 'fix') { body = `${head(tr('h_fix_t'), tr('h_fix_d'))}<ul class="fsteps">${h.todo.map((f, i) => { const now = i === h.at, p = now && f.mod_id && prog ? prog[f.mod_id] : undefined; return `<li class="${i < h.at ? 'ok' : now ? 'now' : ''}"><i>${i < h.at ? (f.err ? crossIcon : tickIcon) : now ? spinner : ''}</i><span>${esc(f.mod_id ? f.arg : hVal(tr('f')[f.id][0], f.arg))}${p !== undefined ? `<small>${esc(progText(p))}</small>` : ''}</span></li>`; }).join('')}</ul>`; main = ['', tr('h_healing')]; }
   if (s === 'ok') { body = `${head(tr('h_ok_t'), tr('h_ok_d'))}${h.did.length ? `<p class="hs">${esc(tr('h_ok_did'))}</p><ul class="fsteps">${[...new Set(h.did)].map((x) => `<li class="ok"><i>${tickIcon}</i>${esc(x)}</li>`).join('')}</ul>` : ''}`; main = ['close', tr('h_fine')]; side = [['pack', tr('h_nohelp')]]; }
   if (s === 'tips') { body = `${head(tr('h_tips_t'), tr('h_tips_d'))}<ol class="htips">${tr('h_tips').map((x) => `<li>${esc(x)}</li>`).join('')}</ol>`; main = ['scan', tr('h_done')]; side = [['pack', tr('h_report')]]; }
-  if (s === 'pack') { body = `${head(tr('h_pack_t'), tr('h_pack_d'))}<p class="hq">${esc(tr('h_pack_in'))}</p>${err}`; main = h.packing ? ['', tr('h_packing')] : ['save', tr('h_save')]; if (!h.packing) side = [['saveas', tr('h_saveas')], ['scan', tr('h_again')]]; }
+  if (s === 'pack') { body = `${head(tr('h_pack_t'), tr('h_pack_d'))}${errBox([...new Set(Object.values(h.errs))].join(' ') || h.text)}<ol class="hdo">${tr('h_pack_do').map((x) => `<li>${esc(x)}</li>`).join('')}</ol><p class="hsm">${esc(tr('h_pack_in'))}</p>${err}`; main = h.packing ? ['', tr('h_packing')] : ['save', tr('h_save')]; if (!h.packing) side = [['saveas', tr('h_saveas')], ['scan', tr('h_again')]]; }
   if (s === 'saved') { body = `${head(tr('h_saved_t'), tr('h_saved_d'))}<p class="hq path"><small>${esc(tr(h.desk ? 'h_on_desk' : 'h_in_folder'))}</small>${esc(h.desk ? h.path.split(/[\\/]/).pop() : h.path)}</p><div class="hsup">${SUPPORT.map(([icon, name, url]) => `<button class="btn s" data-open="${url}">${I[icon]()}${name}</button>`).join('')}</div>`; main = ['folder', tr('h_folder')]; side = [['close', tr('h_close')]]; }
-  const mood = s === 'ok' || s === 'saved' ? 'good' : s === 'found' || s === 'pack' ? 'bad' : '';
   box.className = `kira ${mood} at-${s} ${work ? 'work' : ''}`;
+  put(box.querySelector('.ktitle'), title);
   const text = box.querySelector('.htext'), top = text.scrollTop, same = text.step === s;
   if (put(text, body)) {
     text.scrollTop = same ? top : 0;
@@ -170,7 +177,7 @@ function healPaint() {
   put(box.querySelector('.hfoot'), side.map(([k, l]) => `<button class="btn s" data-h="${k}">${esc(l)}</button>`).join(''));
   // the same big button all the way: it is pressed, fills up, and offers the next step
   const go = box.querySelector('.kgo');
-  put(go, work ? '<button class="hgo" disabled><b></b><span></span></button>' : `<button class="hgo ready" data-h="${main[0]}"><span>${esc(main[1])}</span></button>${s === 'ask' || s === 'found' || s === 'ok' ? plus(8, 'around') : ''}`);
+  put(go, work ? '<button class="hgo" disabled><b></b><span></span></button>' : `<button class="hgo ready" data-h="${main[0]}"><span>${esc(main[1])}</span></button>${main[0] !== 'save' && mood !== 'you' && mood !== 'odd' ? plus(8, 'around') : ''}`);
   if (work) { go.label = main[1]; healFill(); }
 }
 function healFill(part = 0) {
