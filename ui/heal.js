@@ -323,7 +323,7 @@ async function healSave(own) {
 }
 
 // ------------------------------------------------------------ the window comes by itself
-const healFree = () => !heal && !busy && !gate && !boot && !wiz && !fixer && !ask && !news && !hello && !crit;
+const healFree = () => !heal && !readUp && !busy && !gate && !boot && !wiz && !fixer && !ask && !news && !hello && !crit;
 
 // An install has just failed: a moment to see the red error and the green button, then the window opens over them.
 function healSoon() {

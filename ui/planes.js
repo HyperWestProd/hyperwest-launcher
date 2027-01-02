@@ -77,18 +77,9 @@ function planesHtml(f) {
 }
 
 function pageMulti(f) {
-  const m = curMod(), key = curKey(), p = PAGES[key], n = p ? slides(key).length : 0;
-  const stage = p ? slide1(key, view.shot) : `<div class="ph"><span class="noimg">${I[iconKey(f)]('#fff', 130)}<span class="soon">${esc(tr('pl_nophoto', planeName(m)))}</span></span></div>`;
-  const tabs = famTabs({ ...f, key: key || 'none' }, [m]), tab = Math.min(view.tab, tabs.length - 1);
-  const fact = (k, v) => `<span>${esc(k)}: <b>${v}</b></span>`;
-  tabs[0][1] += `<div class="fx">${fact(tr('info_author'), esc(m.author || 'HyperWest Mods'))}${fact(tr('info_online'), `<i style="color:${m.touches_dcs ? 'var(--warn)' : 'var(--ok)'}">${esc(tr(m.touches_dcs ? 'ic_bad' : 'ic_ok'))}</i>`)}${p && p.fc ? fact('Flaming Cliffs', esc(FC[LANG] || FC.en)) : ''}</div>`;
-  return `<div class="modpage" style="${tint(f)}"><div class="crumb"><a data-back>${I.left('#A3AEBF', 15)}${esc(tr(BACK[view.from]))}</a></div>
-    <div class="mhead"><div class="gal"><div class="shot"><button class="full" ${p ? `data-big aria-label="${esc(tr('b_big'))}"` : 'tabindex="-1"'}>${stage}</button><span class="who">${plate(m)}${m.stage === 'alpha' ? alphaTag('m') : ''}</span>
-      ${p ? `<button class="ar l" data-step="-1" aria-label="${esc(tr('b_prev'))}">${I.left('#fff')}</button><button class="ar r" data-step="1" aria-label="${esc(tr('b_next'))}">${I.right('#fff')}</button><span class="cnt">${view.shot + 1} / ${n}</span>` : ''}</div>
-      <div class="thumbs">${p ? slides(key).map((x, i) => `<button class="${i === view.shot ? 'on' : ''}${x === 'video' ? ' tv' : ''}" data-shot="${i}" aria-label="${i + 1}"><img src="${slidePic(key, i, '-s')}" alt=""></button>`).join('') : ''}</div></div>
-      <aside class="multi"><div class="ttl">${tile(f, '', 40)}<h1>${esc(famName(f))}</h1></div><div class="planes gbody">${planesHtml(f)}</div></aside></div>
-    <div class="tabs" role="tablist">${tabs.map(([k], i) => `<button role="tab" aria-selected="${i === tab}" class="${i === tab ? 'on' : ''}" data-tab="${i}">${esc(tr(k))}</button>`).join('')}</div>
-    <div class="guide" tabindex="0">${tabs[tab][1]}</div></div>`;
+  const m = curMod();
+  return modPage(f, m, curKey(), `<div class="ph"><span class="noimg">${I[iconKey(f)]('#fff', 110)}<span class="soon">${esc(tr('pl_nophoto', planeName(m)))}</span></span></div>`,
+    `<aside class="multi"><div class="planes gbody">${planesHtml(f)}</div></aside>`);
 }
 
 // A click on the name of an aircraft: its photos push the old ones out, the list stays where it is.
@@ -161,7 +152,7 @@ function group(f) {
   const up = ms.filter((m) => m.status === 'update').length, bad = ms.filter((m) => m.status === 'broken').length;
   const right = page.name === 'updates' ? `<span class="btn s ${open ? 'g' : 'p'}">${esc(tr(open ? 'pl_fold' : 'b_update'))}${chev}</span>`
     : `<span class="pill ${bad ? 'bad' : up ? 'up' : 'ok'}">${esc(bad ? tr('st_broken') : up ? tr('pl_ups', up) : tr('st_installed'))}</span><span class="btn s g">${esc(tr(open ? 'pl_fold' : 'pl_pick'))}${chev}</span>`;
-  return `<div class="grp ${open ? 'open' : ''}" style="${tint(f)}"><button class="gh" data-gopen="${esc(f.id)}" aria-expanded="${open}">${tile(f)}<span class="gt"><b>${esc(famName(f))}</b><small>${esc(planeNames(ms))}</small></span><span class="r">${right}</span></button>
+  return `<div class="grp ${open ? 'open' : ''}" style="${tint(f)}"><button class="gh" data-gopen="${esc(f.id)}" aria-expanded="${open}">${tile(f)}<span class="gt"><b>${esc(famName(f))}${icTag(ms)}</b><small>${esc(planeNames(ms))}</small></span><span class="r">${right}</span></button>
     ${open ? `<div class="gbody">${listBody(f.id)}</div>` : ''}</div>`;
 }
 const groups = () => `<div class="list" style="margin-top:22px">${ov.families.map(group).join('')}</div>`;
@@ -210,6 +201,7 @@ async function runPlanes(ids, action) {
   if (busy || !ids.length || (action === 'install' && pathsStop())) return;
   if (action === 'install') ids = withNeeds(ids);
   busy = 'planes'; result = null;
+  const fresh = newOnes(ids);
   prog = Object.fromEntries(ids.map((id) => [id, 'wait']));
   const good = [], bad = [];
   let key = false;
@@ -230,6 +222,7 @@ async function runPlanes(ids, action) {
   const text = [good.length ? tr(action === 'uninstall' ? 'pl_gone' : 'pl_done', good.join(', ')) : '', [...new Set(bad)].join(' ')].filter(Boolean).join(' ');
   if (page.name !== 'family' && page.name !== 'mods' && !bad.length) openG = '';
   if (text) { if ($('main').querySelector('.pfoot')) result = { text, bad: !!bad.length }; else toast(text, !!bad.length); }
+  if (!bad.length && !key) askRead(fresh);
   render();
   if (key) return keyThenRefresh();
   if (bad.length && action === 'install') healSoon();

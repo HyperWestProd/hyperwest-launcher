@@ -43,9 +43,12 @@ function chainHtml(m) {
 // m.web_ready comes from the Rust side: the file web\M29Web.exe is there.
 const webButton = (m) => (m.web && m.web_ready ? `<button class="webb" data-web="${esc(m.id)}" ${busy ? 'disabled' : ''}><i>${I.globe('#fff', 20)}</i><span><b>${esc(tr('wb_btn'))}</b><small>${esc(tr('wb_sub'))}</small></span>${I.right('#fff', 16)}</button>` : '');
 
+// key names inside a text look like keys
+const withKeys = (s) => esc(s).replace(/([RL](?:Shift|Alt|Ctrl)) ?\+ ?([\p{L}\d])/gu, (_, a, k) => `<kbd>${a}</kbd><i class="pl1">+</i><kbd>${k}</kbd>`);
+
 // Extra tab of a mod page: steps, a small table, a note.
 function extraTab(x, m) {
-  const key = (s) => esc(s).replace(/RShift\+(\S)/g, (_, k) => `<kbd>RShift</kbd><i class="pl1">+</i><kbd>${k}</kbd>`);
+  const key = withKeys;
   const steps = x.steps ? `<ol class="steps">${x.steps.map((s) => `<li>${key(s)}</li>`).join('')}</ol>` : '';
   const table = x.rows ? `<div class="xt ${x.steps ? '' : 'wide'}">${x.title ? `<h3>${esc(x.title)}</h3>` : ''}<table><thead><tr>${x.head.map((h) => `<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${x.rows.map((r) => `<tr>${r.map((c) => `<td>${key(c)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>` : '';
   const web = x.web ? `<div class="xt webx">${m.web_ready ? webButton(m) : `<div class="woff">${lockIcon(18)}<span>${esc(tr('wb_off'))}</span></div>`}${x.note ? `<p>${esc(x.note)}</p>` : ''}</div>` : '';
