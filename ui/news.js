@@ -54,6 +54,8 @@ const newsPic = (src, size = '') => `<div class="ph" style="background-image:url
 
 // ------------------------------------------------------------ "Update your mods"
 const staleMods = () => ov.mods.filter((m) => m.stale).sort((a, b) => !!a.needs - !!b.needs); // the iPad goes before its bombs
+// with the mods they need: bombs are not put in without the iPad of their aircraft, even when the iPad itself was taken off
+const mustIds = () => withNeeds(staleMods().map((m) => m.id));
 const planeOf = (m) => (m.module === 'ALL' ? '' : ` · ${planeName(m)}`);
 
 // Called when the list of mods has changed. Says whether one of the windows is open.
@@ -78,7 +80,7 @@ function mustRow(m) {
 }
 
 function renderMust() {
-  const ms = must.run ? must.ids.map(byId) : staleMods(), n = ms.length, bad = must.bad.length;
+  const ms = (must.run ? must.ids : mustIds()).map(byId), n = ms.length, bad = must.bad.length;
   return `<div class="clask"><div class="wbox must" role="dialog" aria-modal="true"><h2>${esc(tr(bad ? 'mu_bad_t' : 'mu_t'))}</h2>
     <div class="d">${esc(tr(bad ? 'mu_bad_d' : 'mu_d'))}</div>${bad ? `<div class="pres ko">${crossIcon}<span><span class="kot">${esc([...new Set(must.bad)].join(' '))}</span>${reportBtn()}</span></div>` : ''}
     <div class="mus">${ms.map(mustRow).join('')}</div>
@@ -91,7 +93,7 @@ const mustBanner = () => (must && must.later && staleMods().length ? alertBox(''
 
 async function mustRun() {
   if (busy || !must || must.run) return;
-  const ids = staleMods().map((m) => m.id);
+  const ids = mustIds();
   Object.assign(must, { run: true, bad: [], ids });
   busy = 'planes';
   prog = Object.fromEntries(ids.map((id) => [id, 'wait']));
@@ -99,6 +101,7 @@ async function mustRun() {
   let key = false;
   for (const id of ids) {
     const name = `${shortName(fam(byId(id).family))}${planeOf(byId(id))}`;
+    if (must.bad.length && !needOk(byId(id))) { prog[id] = 'fail'; continue; } // what it needs has just failed, that error is told already
     try { ov = await call('run_action', { modId: id, action: 'install', purge: false }); prog[id] = 'ok'; } catch (e) {
       if (String(e) === KEY_REQUIRED) { key = true; break; }
       prog[id] = 'fail'; failed(id, e, !must.bad.length); must.bad.push(ids.length > 1 && !/DCS/.test(e) ? `${name}: ${e}` : String(e)); appendLog(`${name}: ${e}`);

@@ -129,7 +129,12 @@ impl Look<'_> {
             let rec = self.st.installed.get(&m.id);
             let pack = net::package_dir(&m.id, &m.version);
             let lost = Some(&pack).filter(|d| net::is_ready(d)).and_then(|d| net::damaged(d));
-            if !works {
+            // the iPad under the bombs is not there (one that is there but broken or old has been named above, it is installed before them)
+            let alone = m.needs.as_ref().filter(|l| !crate::link_holds(self.ctx, self.cat, self.st, l));
+            if let Some(l) = alone.filter(|l| !v.iter().any(|f: &Finding| f.mod_id == l.id)) {
+                v.push(found("need", "auto", crate::title_of(self.cat, &l.id), &l.id));
+            }
+            if !works || (alone.is_some() && self.ids.contains(&m.id)) {
                 v.push(found(if lost.is_some() { "pack" } else if self.has(m) { "broken" } else { "failed" }, "auto", title, &m.id));
             } else if rec.is_some_and(|r| r.version != m.version) {
                 v.push(found("old", "auto", title, &m.id));
@@ -419,6 +424,32 @@ mod tests {
             );
             assert_eq!((did.borrow().as_str(), r.is_ok()), (want, ok));
         }
+    }
+
+    #[test]
+    fn bombs_without_their_ipad_are_noticed() {
+        let root = std::env::temp_dir().join(format!("hw-alone-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        let ctx = Ctx { dcs: root.join("dcs"), sg: root.join("sg") };
+        let mut cat = catalog::builtin();
+        cat.mods.retain(|m| m.id == "mig29-tablet");
+        let pad = &mut cat.mods[0];
+        (pad.module, pad.detect.present, pad.detect.ok) = ("ALL".into(), vec!["SG:OurTablet".into()], vec![]);
+        pad.guard = vec![];
+        let mut bombs = pad.clone();
+        (bombs.id, bombs.detect.present) = ("bombs".into(), vec!["SG:bombs.txt".into()]);
+        bombs.detect.ok = vec![catalog::Check { file: "SG:bombs.txt".into(), contains: None, sha256_from: None, sha256_keys: vec![] }];
+        bombs.needs = Some(catalog::Link { id: "mig29-tablet".into(), min: "1.0".into(), ok: vec![] });
+        cat.mods.iter_mut().for_each(|m| m.enabled = true);
+        bombs.enabled = true;
+        cat.mods.push(bombs);
+        fs::create_dir_all(&ctx.sg).unwrap();
+        fs::write(ctx.sg.join("bombs.txt"), "x").unwrap();
+        let (s, st) = (state::Settings { mods_base: root.to_string_lossy().into(), ..Default::default() }, state::State::default());
+        let seen = |ids: &[String]| Look { ctx: &ctx, cat: &cat, st: &st, s: &s, ids }.mods().iter().map(|f| format!("{} {}", f.id, f.mod_id)).collect::<Vec<_>>();
+        assert_eq!(seen(&[]), ["need mig29-tablet"]);
+        assert_eq!(seen(&["bombs".to_string()]), ["need mig29-tablet", "broken bombs"], "the install has just failed: the iPad first, then the bombs");
+        let _ = fs::remove_dir_all(&root);
     }
 
     #[test]
