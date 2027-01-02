@@ -1,6 +1,6 @@
 // The healer: a window that looks for what is broken, repairs it with one button and, if it cannot, packs a report for us.
 // What is checked and repaired is in heal.rs; here are the order of the steps, the window and the texts of every finding.
-// heal: { step: 'ask' | 'scan' | 'found' | 'fix' | 'ok' | 'tips' | 'pack' | 'saved', ids, text, at, finds, notes, tries, doing, errs: {mod id: text}, past, bad, path, err }
+// heal: { step: 'ask' | 'scan' | 'found' | 'fix' | 'ok' | 'well' | 'tips' | 'still' | 'pack' | 'saved', hurt: the player has a problem (and is not just checking), ids, text, at, finds, notes, tries, doing, errs: {mod id: text}, past, bad, path, err }
 let heal = null;
 const H_STEPS = ['places', 'computer', 'game', 'mods', 'internet', 'logs'];
 const H_OPEN = { folders: 1, disk: 1, other_place: 1, key: 1 }; // these buttons lead to a place in the launcher
@@ -22,6 +22,7 @@ const HT = {
     h_scan_d: 'Обычно это занимает меньше минуты.', h_scanning: 'Анализ', h_healing: 'Лечу', h_fine: 'Отлично', h_nohelp: 'Не помогло', h_saveas: 'Выбрать папку', h_on_desk: 'На рабочем столе', h_in_folder: 'Здесь',
     h_pack_do: ['Нажми «Сохранить отчёт». Файл ляжет на рабочий стол.', 'Отправь его нам в Telegram или Discord.'], h_you_t: 'Нужна твоя помощь', h_err_t: 'Ошибка',
     h_auto_t: (n) => (n === 1 ? 'Мод перестал работать' : 'Моды перестали работать'), h_auto_d: 'Заметила это при проверке. Скорее всего, обновилась DCS. Нажми, и я поставлю всё заново.',
+    h_chk_t: 'Проверим моды?', h_well_t: 'Всё хорошо!', h_well_0: 'Моды ещё не стоят, а папки и DCS в порядке. Можно ставить.', h_hurt: 'В игре что-то не работает', h_told_t: 'Попробуй вот это', h_still_t: 'Теперь всё работает?', h_still_d: 'Файлы и папки в порядке. Запусти DCS и проверь мод в игре.', h_still_y: 'Да, работает', h_still_n: 'Нет, собрать отчёт', h_still_b: 'Показать советы', h_well_d: (n) => `Проверила ${n} ${many(n, 'мод', 'мода', 'модов')}, поломок нет. Можно летать.`,
     f: {
       dcs_on: ['DCS запущен', 'Пока игра открыта, моды не поставить. Если её не видно, она зависла в фоне. Несохранённое в игре пропадёт.', 'Закрыть DCS'],
       web_on: ['Завис браузер iPad', 'Он держит файлы мода и мешает установке.'],
@@ -59,6 +60,7 @@ const HT = {
     h_scan_d: 'Зазвичай це займає менше хвилини.', h_scanning: 'Аналіз', h_healing: 'Лікую', h_fine: 'Чудово', h_nohelp: 'Не допомогло', h_saveas: 'Вибрати теку', h_on_desk: 'На робочому столі', h_in_folder: 'Тут',
     h_pack_do: ['Натисни «Зберегти звіт». Файл зʼявиться на робочому столі.', 'Надішли його нам у Telegram або Discord.'], h_you_t: 'Потрібна твоя допомога', h_err_t: 'Помилка',
     h_auto_t: (n) => (n === 1 ? 'Мод перестав працювати' : 'Моди перестали працювати'), h_auto_d: 'Помітила це під час перевірки. Найімовірніше, оновилася DCS. Натисни, і я поставлю все заново.',
+    h_chk_t: 'Перевіримо моди?', h_well_t: 'Усе добре!', h_well_0: 'Моди ще не стоять, а теки й DCS у порядку. Можна ставити.', h_hurt: 'У грі щось не працює', h_told_t: 'Спробуй ось це', h_still_t: 'Тепер усе працює?', h_still_d: 'Файли й теки в порядку. Запусти DCS і перевір мод у грі.', h_still_y: 'Так, працює', h_still_n: 'Ні, зібрати звіт', h_still_b: 'Показати поради', h_well_d: (n) => `Перевірила ${n} ${many(n, 'мод', 'моди', 'модів')}, поломок немає. Можна літати.`,
     f: {
       dcs_on: ['DCS запущено', 'Поки гра відкрита, моди не встановити. Якщо її не видно, вона зависла у фоні. Незбережене в грі пропаде.', 'Закрити DCS'],
       web_on: ['Завис браузер iPad', 'Він тримає файли мода й заважає встановленню.'],
@@ -96,6 +98,7 @@ const HT = {
     h_scan_d: 'It usually takes less than a minute.', h_scanning: 'Checking', h_healing: 'Healing', h_fine: 'Great', h_nohelp: 'It did not help', h_saveas: 'Choose a folder', h_on_desk: 'On your desktop', h_in_folder: 'Here',
     h_pack_do: ['Press “Save the report”. The file goes to your desktop.', 'Send it to us on Telegram or Discord.'], h_you_t: 'I need your help', h_err_t: 'Error',
     h_auto_t: (n) => (n === 1 ? 'A mod stopped working' : 'Mods stopped working'), h_auto_d: 'I noticed it during a check. Most likely DCS was updated. Press the button and I will install it again.',
+    h_chk_t: 'Shall we check the mods?', h_well_t: 'All is well!', h_well_0: 'No mods are installed yet, and the folders and DCS are fine. Go ahead.', h_hurt: 'Something does not work in the game', h_told_t: 'Try this', h_still_t: 'Does it work now?', h_still_d: 'The files and folders are fine. Start DCS and try the mod in the game.', h_still_y: 'Yes, it works', h_still_n: 'No, make a report', h_still_b: 'Show the advice', h_well_d: (n) => `${n} mod${n === 1 ? '' : 's'} checked, nothing is broken. You can fly.`,
     f: {
       dcs_on: ['DCS is running', 'Mods cannot be installed while the game is open. If you do not see it, it is stuck in the background. Anything unsaved in the game is lost.', 'Close DCS'],
       web_on: ['The iPad browser is stuck', 'It holds the files of the mod and blocks the install.'],
@@ -154,8 +157,8 @@ function healPaint() {
   let title = '';
   const head = (t, d) => { title = `<h2>${esc(t)}</h2>${d ? `<p class="hd">${esc(d)}</p>` : ''}`; return ''; };
   const err = h.err ? errBox(h.err) : '';
-  let mood = { ok: 'good', saved: 'you', pack: 'bad', tips: 'odd' }[s] || '', body = '', main = null, side = []; // main: [action, text], side: the quiet buttons
-  if (s === 'ask') { body = head(tr('h_ask_t'), tr('h_ask_d')) + errBox(h.text); main = ['scan', tr('h_go')]; }
+  let mood = { ok: 'good', well: 'good', still: 'odd', saved: 'you', pack: 'bad', tips: 'odd' }[s] || '', body = '', main = null, side = []; // main: [action, text], side: the quiet buttons
+  if (s === 'ask') { body = head(tr(h.hurt ? 'h_ask_t' : 'h_chk_t'), tr('h_ask_d')) + errBox(h.text); main = ['scan', tr('h_go')]; }
   if (s === 'scan') { body = `${head(tr('h_scan_t'), tr('h_scan_d'))}<ul class="fsteps">${H_STEPS.map((x, i) => `<li class="${i < h.at ? 'ok' : i === h.at ? 'now' : ''}"><i>${i < h.at ? tickIcon : i === h.at ? spinner : ''}</i>${esc(tr('h_' + x))}</li>`).join('')}</ul>`; main = ['', tr('h_scanning')]; }
   if (s === 'found') {
     const dcs = h.finds.some((f) => f.id === 'dcs_on'), n = dcs ? 0 : autoFinds().length; // nothing can be installed while DCS runs
@@ -166,7 +169,13 @@ function healPaint() {
   }
   if (s === 'fix') { body = `${head(tr('h_fix_t'), tr('h_fix_d'))}<ul class="fsteps">${h.todo.map((f, i) => { const now = i === h.at, p = now && f.mod_id && prog ? prog[f.mod_id] : undefined; return `<li class="${i < h.at ? 'ok' : now ? 'now' : ''}"><i>${i < h.at ? (f.err ? crossIcon : tickIcon) : now ? spinner : ''}</i><span>${esc(f.mod_id ? f.arg : hVal(tr('f')[f.id][0], f.arg))}${p !== undefined ? `<small>${esc(progText(p))}</small>` : ''}</span></li>`; }).join('')}</ul>`; main = ['', tr('h_healing')]; }
   if (s === 'ok') { body = `${head(tr('h_ok_t'), tr('h_ok_d'))}${h.did.length ? `<p class="hs">${esc(tr('h_ok_did'))}</p><ul class="fsteps">${[...new Set(h.did)].map((x) => `<li class="ok"><i>${tickIcon}</i>${esc(x)}</li>`).join('')}</ul>` : ''}`; main = ['close', tr('h_fine')]; side = [['pack', tr('h_nohelp')]]; }
-  if (s === 'tips') { body = `${head(tr('h_tips_t'), tr('h_tips_d'))}<ol class="htips">${tr('h_tips').map((x) => `<li>${esc(x)}</li>`).join('')}</ol>`; main = ['scan', tr('h_done')]; side = [['pack', tr('h_report')]]; }
+  if (s === 'well') { // nothing hurt and nothing found: good news, not a riddle
+    const n = ov.mods.filter(isInst).length;
+    body = `${head(tr('h_well_t'), tr(n ? 'h_well_d' : 'h_well_0', n))}<ul class="fsteps">${H_STEPS.map((x) => `<li class="ok"><i>${tickIcon}</i>${esc(tr('h_' + x))}</li>`).join('')}</ul>`;
+    main = ['close', tr('h_fine')]; side = [['hurt', tr('h_hurt')]];
+  }
+  if (s === 'still') { body = head(tr('h_still_t'), tr('h_still_d')); main = ['close', tr('h_still_y')]; side = [['pack', tr('h_still_n')], ['tips', tr('h_still_b')]]; }
+  if (s === 'tips') { body = `${head(tr(h.told ? 'h_told_t' : 'h_tips_t'), tr('h_tips_d'))}<ol class="htips">${tr('h_tips').map((x) => `<li>${esc(x)}</li>`).join('')}</ol>`; main = ['scan', tr('h_done')]; side = [['pack', tr('h_report')]]; }
   if (s === 'pack') { body = `${head(tr('h_pack_t'), tr('h_pack_d'))}${errBox([...new Set(Object.values(h.errs))].join(' ') || h.text)}<ol class="hdo">${tr('h_pack_do').map((x) => `<li>${esc(x)}</li>`).join('')}</ol><p class="hsm">${esc(tr('h_pack_in'))}</p>${err}`; main = h.packing ? ['', tr('h_packing')] : ['save', tr('h_save')]; if (!h.packing) side = [['saveas', tr('h_saveas')], ['scan', tr('h_again')]]; }
   if (s === 'saved') { body = `${head(tr('h_saved_t'), tr('h_saved_d'))}<p class="hq path"><small>${esc(tr(h.desk ? 'h_on_desk' : 'h_in_folder'))}</small>${esc(h.desk ? h.path.split(/[\\/]/).pop() : h.path)}</p><div class="hsup">${SUPPORT.map(([icon, name, url]) => `<button class="btn s" data-open="${url}">${I[icon]()}${name}</button>`).join('')}</div>`; main = ['folder', tr('h_folder')]; side = [['close', tr('h_close')]]; }
   box.className = `kira ${mood} at-${s} ${work ? 'work' : ''}`;
@@ -218,11 +227,11 @@ async function healScan() {
   if (lu && lu.available) h.finds.push({ id: 'lu', fix: 'open', arg: lu.latest });
   // what one round of healing did not help with is not promised again
   h.finds.forEach((f) => { if (f.mod_id && h.errs[f.mod_id]) Object.assign(f, { id: 'again', fix: 'you', err: h.errs[f.mod_id] }); });
-  // the server matters only if something has to be downloaded
-  if (!h.finds.some((f) => f.mod_id)) h.finds = h.finds.filter((f) => f.id !== 'offline');
+  // the server matters only if something has to be downloaded, and a running game is no trouble for a player who only checks
+  if (!h.finds.some((f) => f.mod_id)) h.finds = h.finds.filter((f) => f.id !== 'offline' && (h.hurt || f.id !== 'dcs_on'));
   h.notes.push(...h.finds.map((f) => ({ ...f })));
   const had = h.finds.length > 0; // found before and gone now: it is repaired, whoever did it
-  h.step = h.finds.length ? (h.tries > 1 && h.finds.every((f) => f.id === 'again') ? 'pack' : 'found') : h.bad ? 'pack' : h.did.length || h.had ? 'ok' : h.tries > 1 ? 'pack' : 'tips';
+  h.step = h.finds.length ? (h.tries > 1 && h.finds.every((f) => f.id === 'again') ? 'pack' : 'found') : h.bad ? 'pack' : h.did.length || h.had ? 'ok' : !h.hurt ? 'well' : h.tries > 1 ? 'still' : 'tips';
   h.had = h.had || had;
   render();
 }
@@ -301,7 +310,7 @@ async function healSave(own) {
     const errs = [...new Set([...h.past, ...Object.entries(h.errs).map(([id, e]) => `${id}: ${e}`)])].join('\n');
     const about = await call('error_report', { ids: h.ids, text: [h.text, errs].filter(Boolean).join('\n') });
     const seen = h.notes.map((f) => [f.id, f.arg, f.mod_id, f.err].filter(Boolean).join(' | ')).join('\n');
-    await call('heal_report', { path, ids: h.ids, text: `${about}\n\n== Healer: ${h.tries} checks\nFound:\n${seen}\nDone:\n${h.did.join('\n')}` });
+    await call('heal_report', { path, ids: h.ids, text: `${about}\n\n== Healer: ${h.tries} checks, ${h.hurt ? 'the player has a problem' : 'only a check'}\nFound:\n${seen}\nDone:\n${h.did.join('\n')}` });
     Object.assign(h, { step: 'saved', path, desk: !own });
   } catch (e) { h.err = String(e); }
   h.packing = false;
@@ -344,7 +353,7 @@ async function healWatch() {
 // ids: mods that have just failed, text: what the launcher said about them
 function healStart(ids = [], text = '') {
   if (busy) return;
-  heal = { step: 'ask', ids, text, at: 0, finds: [], notes: [], tries: 0, did: [], past: [], errs: {}, err: '' };
+  heal = { step: 'ask', hurt: ids.length > 0 || !!text, ids, text, at: 0, finds: [], notes: [], tries: 0, did: [], past: [], errs: {}, err: '' };
   render();
 }
 
@@ -358,10 +367,11 @@ document.addEventListener('click', (ev) => {
   if (d.hopen) return healOpen(heal.finds[+d.hopen]);
   if (d.h === 'scan') return healAgain();
   if (d.h === 'fix') return healFix();
+  if (d.h === 'hurt' || d.h === 'tips') { Object.assign(heal, { step: 'tips', told: heal.told || d.h === 'hurt', hurt: true }); return render(); }
   if (d.h === 'pack') { heal.step = 'pack'; heal.err = ''; return render(); }
   if (d.h === 'save' || d.h === 'saveas') return healSave(d.h === 'saveas');
   if (d.h === 'folder') return call('open_path', { path: heal.path.replace(/[\\/][^\\/]*$/, '') }).catch((e) => toast(String(e), true));
-  if (d.h === 'close') { if (heal.step === 'ok') result = null; heal = null; return render(); }
+  if (d.h === 'close') { if (['ok', 'still'].includes(heal.step)) result = null; heal = null; return render(); }
 });
 
 // ------------------------------------------------------------ demo data (browser preview only)
