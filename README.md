@@ -32,6 +32,8 @@ The launcher updates itself (blue “Update launcher” banner).
   the window closes only after that or after a failure, then a red line stays (`ui/news.js`, `is_stale` in `main.rs`).
 - “What’s new” window with pages and pictures: `NEWS` in `ui/news.js`. A new `id` shows it once to everybody who already used the launcher,
   as soon as the catalog has the mods of `need`. It can be opened again in the settings.
+- A critical fix has its own window with a red warning sign, shown before “What’s new” and Kira: `ui/crit.js` (`CRIT_ID`, `CRIT_FAM`, `CRIT_VER`).
+  It waits until the catalog has the fixed mods; a red line stays on the home screen until they are installed.
 - `cleanup.rs` — the “DCS cleanup” page: DCS shaders, NVIDIA DXCache, AMD DxCache, D3DSCache, DCS temp files, old logs, auto-recorded
   tracks (these go to the Recycle Bin). It only touches a fixed list of folders and never follows links.
 - Pull requests are tested on Windows (`test.yml`), nothing is published from them.

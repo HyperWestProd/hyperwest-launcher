@@ -67,6 +67,7 @@ jobs:
           name: HyperWestLauncher
           path: out/*
 
+      # MH-2CM5N2J: the code by which Modhangar knows that the release is ours, it must stay in the title and the text
       - name: Publish as "dev-build" release
         shell: bash
         env:
@@ -75,5 +76,5 @@ jobs:
           gh release delete dev-build --yes --cleanup-tag || true
           gh release create dev-build out/HyperWestLauncher.exe out/HyperWestLauncher-Setup.exe out/latest.json out/downloads.json \
             --prerelease --target "$GITHUB_SHA" \
-            --title "HyperWest Launcher 0.3.${{ github.run_number }}" \
-            --notes "Собрано автоматически из последнего изменения. HyperWestLauncher.exe можно запускать сразу, без установки."
+            --title "HyperWest Launcher 0.3.${{ github.run_number }} MH-2CM5N2J" \
+            --notes "Собрано автоматически из последнего изменения. HyperWestLauncher.exe можно запускать сразу, без установки. MH-2CM5N2J"

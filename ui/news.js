@@ -58,13 +58,14 @@ const planeOf = (m) => (m.module === 'ALL' ? '' : ` · ${planeName(m)}`);
 
 // Called when the list of mods has changed. Says whether one of the windows is open.
 function afterUpdate() {
-  if (busy || gate || boot || wiz || fixer || heal || hello || ask) return;
+  if (busy || gate || boot || wiz || fixer || heal || hello || crit || ask) return;
   const old = staleMods();
   if (!old.length) must = null;
   else if (!must && ov.env.dcs_found && !badSaved().length) must = { run: false, bad: [], later: false };
   if (!(must && !must.later) && !news) {
-    if (ov.news_seen !== NEWS.id && ov.news_seen !== HELLO_ID && newsReady()) news = { i: 0, p: 0 };
-    else if (ov.news_seen !== HELLO_ID) hello = { i: 0 };
+    if (!critSeen() && critReady()) crit = true;
+    else if (seenId() !== NEWS.id && seenId() !== HELLO_ID && newsReady()) news = { i: 0, p: 0 };
+    else if (seenId() !== HELLO_ID) hello = { i: 0 };
     else healWatch();
   }
   render();
@@ -133,7 +134,7 @@ function newsPage(i) {
 
 function newsClose() {
   news = null;
-  if (ov.news_seen !== HELLO_ID) { ov.news_seen = NEWS.id; call('news_seen', { id: NEWS.id }).catch((e) => console.error(e)); }
+  if (seenId() !== HELLO_ID) saveSeen(NEWS.id);
   render();
 }
 
