@@ -72,6 +72,7 @@ async function act(ids, action) {
   if (busy || (action === 'install' && pathsStop())) return;
   if (action === 'install') ids = withNeeds(ids);
   busy = ids.length > 1 ? 'all' : ids[0];
+  const fresh = newOnes(ids);
   openLog();
   render();
   const bad = [];
@@ -86,6 +87,8 @@ async function act(ids, action) {
     }
   }
   busy = null;
+  if (!bad.length && !key) askRead(fresh);
+  if (readUp) $('logbox').classList.remove('open'); // the window says the same
   render();
   if (key) return keyThenRefresh();
   toast(bad.length ? [...new Set(bad)].join(' ') : action === 'uninstall' ? tr('t_removed') : tr('t_done'), !!bad.length);
@@ -413,14 +416,15 @@ function guideCards(m) {
   return parts.filter((x) => x.rows.length).map((x) => box(heading(x.h), x.rows.map(row).join(''))).join('');
 }
 const heading = (x) => (x[0] || '') + x.slice(1).toLowerCase().replace(/\b(cs|ps|dcs|gps|ic|fps)\b/g, (w) => w.toUpperCase()).replace(/\bipad\b/g, 'iPad');
-const box = (title, body) => `<section class="box">${title ? `<h3>${esc(title)}</h3>` : ''}${body}</section>`;
+const box = (title, body, cls = '') => `<section class="box ${cls}">${title ? `<h3>${esc(title)}</h3>` : ''}${body}</section>`;
+
+const keyRow = ([k, d]) => `<div><span>${k.includes(': ') ? `<b>${esc(k)}</b>` : k.split('+').map((x) => `<kbd>${esc(x)}</kbd>`).join('<i>+</i>')}</span><span>${esc(d)}</span></div>`;
 
 function famTabs(f, m) {
   const t = info(f), out = [];
-  const key = (k) => (k.includes(': ') ? `<b>${esc(k)}</b>` : k.split('+').map((x) => `<kbd>${esc(x)}</kbd>`).join('<i>+</i>'));
   const about = t ? t.about.map((x) => `<p>${esc(x)}</p>`).join('') : `<p>${esc(f.desc)}</p>`;
   const can = t ? box(tr('mp_can'), `<dl class="can">${t.list.map(([a, b]) => `<div><dt>${esc(a)}</dt><dd>${esc(b)}</dd></div>`).join('')}</dl>`) : '';
-  const keys = t && t.keys ? box(tr('tab_keys'), `<div class="keys">${t.keys.map(([k, d]) => `<div><span>${key(k)}</span><span>${esc(d)}</span></div>`).join('')}</div><p class="sm">${esc(t.keysNote)}</p>`) : '';
+  const keys = t && t.keys ? box(tr('tab_keys'), `<div class="keys">${t.keys.map(keyRow).join('')}</div><p class="sm">${esc(t.keysNote)}</p>`, 'keybox') : '';
   out.push(['tab_about', `<div class="about">${about}</div><div class="boxes">${can}${keys}</div>`]);
   const guide = guideCards(m);
   if (guide) out.push(['tab_guide', `<div class="boxes">${guide}</div>`]);
@@ -432,13 +436,13 @@ function famTabs(f, m) {
 
 const BACK = { home: 'home', mods: 'all_mods', mymods: 'mymods', updates: 'updates' };
 
-// What a player must know before the flight. It stands above the tabs, so it is seen on every one of them.
+// What a player must know before the flight, above the tabs: short pills, the details open under the mouse (or by a click).
 function notes(m, p) {
-  const note = (cls, icon, t, d) => `<div class="note ${cls}"><i>${icon}</i><span><b>${esc(t)}</b>${d ? `<small>${esc(d)}</small>` : ''}</span></div>`;
-  return (m.touches_dcs ? note('warn', '!', tr('ic_t'), tr('ic_d')) : note('good', tickIcon, tr('ic_ok_t')))
-    + (p && p.fc ? note('', 'i', 'Flaming Cliffs', FC[LANG] || FC.en) : '');
+  const pill = (cls, icon, t, h, lines) => `<div class="nt ${cls}"><button><i>${icon}</i>${esc(t)}</button><div class="ntip" role="tooltip"><b>${esc(h)}</b>${lines.map((x) => `<p>${esc(x)}</p>`).join('')}</div></div>`;
+  return (m.touches_dcs ? pill('warn', '!', tr('ic_t'), tr('ic_h'), [tr('ic_d1'), tr('ic_d2'), tr('ic_d3')]) : pill('good', tickIcon, tr('ic_ok_t'), tr('ic_h'), [tr('ic_d1'), tr('ic_ok_d')]))
+    + (p && p.fc ? pill('', 'i', tr('fc_t'), 'Flaming Cliffs', [FC[LANG] || FC.en]) : '');
 }
-const icTag = (ms) => (ms.some((m) => m.touches_dcs) ? `<span class="ictag" title="${esc(tr('ic_d'))}">${esc(tr('ic_bad'))}</span>` : '');
+const icTag = (ms) => (ms.some((m) => m.touches_dcs) ? `<span class="ictag" title="${esc(`${tr('ic_d1')} ${tr('ic_d3')}`)}">${esc(tr('ic_bad'))}</span>` : '');
 
 // The page of a mod: the text on the left is read by scrolling the whole page, the photos and the installation stay on the right.
 // key: the page of pages.js ('' = none for this aircraft), stage: what to show without photos, side: the panel under the photos
@@ -449,6 +453,7 @@ function modPage(f, m, key, stage, side) {
     <div class="mcols"><div class="mleft">
       <header class="ttl">${tile(f, '', 46)}<div><h1>${esc(famName(f))}</h1><p>${esc(t ? t.lead : f.desc)}</p></div></header>
       <div class="notes">${notes(m, p)}</div>
+      ${readPlate([tr('tab_about'), ...(t && t.keys ? [tr('tab_keys')] : []), ...tabs.map((x) => x[0]).filter((x) => x !== 'tab_about' && x !== 'tab_new').map((x) => tr(x))])}
       <div class="tabbar"><div class="tabs" role="tablist">${tabs.map(([k], i) => `<button role="tab" aria-selected="${i === tab}" class="${i === tab ? 'on' : ''}" data-tab="${i}">${esc(tr(k))}</button>`).join('')}</div></div>
       <div class="guide">${tabs[tab][1]}</div>
       <div class="by">${esc(tr('info_author'))}: <b>${esc(m.author || 'HyperWest Mods')}</b></div></div>
@@ -654,7 +659,7 @@ document.addEventListener('click', (ev) => {
   const d = el.dataset;
   if (d.tab) { // the new text starts from its beginning, right under the tabs
     view.tab = Number(d.tab); render();
-    const main = $('main'), head = main.querySelector('.notes').getBoundingClientRect().bottom - main.getBoundingClientRect().top + main.scrollTop;
+    const main = $('main'), head = main.querySelector('.readme').getBoundingClientRect().bottom - main.getBoundingClientRect().top + main.scrollTop;
     main.scrollTop = Math.min(main.scrollTop, head);
   }
   else if (d.shot) { const n = Number(d.shot); if (n !== view.shot) setShot(n, n > view.shot ? 1 : -1); }
@@ -881,6 +886,7 @@ function overHtml() {
   if (heal) return renderHeal();
   if (page.name === 'family' && view.big && PAGES[curKey()]) return renderBig();
   if (ask) return renderRemove();
+  if (readUp) return renderRead();
   if (must && !must.later) return renderMust();
   if (crit) return renderCrit();
   if (news) return renderNews();

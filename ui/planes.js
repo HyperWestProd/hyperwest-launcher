@@ -201,6 +201,7 @@ async function runPlanes(ids, action) {
   if (busy || !ids.length || (action === 'install' && pathsStop())) return;
   if (action === 'install') ids = withNeeds(ids);
   busy = 'planes'; result = null;
+  const fresh = newOnes(ids);
   prog = Object.fromEntries(ids.map((id) => [id, 'wait']));
   const good = [], bad = [];
   let key = false;
@@ -221,6 +222,7 @@ async function runPlanes(ids, action) {
   const text = [good.length ? tr(action === 'uninstall' ? 'pl_gone' : 'pl_done', good.join(', ')) : '', [...new Set(bad)].join(' ')].filter(Boolean).join(' ');
   if (page.name !== 'family' && page.name !== 'mods' && !bad.length) openG = '';
   if (text) { if ($('main').querySelector('.pfoot')) result = { text, bad: !!bad.length }; else toast(text, !!bad.length); }
+  if (!bad.length && !key) askRead(fresh);
   render();
   if (key) return keyThenRefresh();
   if (bad.length && action === 'install') healSoon();
