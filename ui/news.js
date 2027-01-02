@@ -58,11 +58,15 @@ const planeOf = (m) => (m.module === 'ALL' ? '' : ` · ${planeName(m)}`);
 
 // Called when the list of mods has changed. Says whether one of the windows is open.
 function afterUpdate() {
-  if (busy || gate || boot || wiz || fixer || heal || ask) return;
+  if (busy || gate || boot || wiz || fixer || heal || hello || ask) return;
   const old = staleMods();
   if (!old.length) must = null;
   else if (!must && ov.env.dcs_found && !badSaved().length) must = { run: false, bad: [], later: false };
-  if (!(must && !must.later) && !news && newsReady() && ov.news_seen !== NEWS.id) news = { i: 0, p: 0 };
+  if (!(must && !must.later) && !news) {
+    if (ov.news_seen !== NEWS.id && ov.news_seen !== HELLO_ID && newsReady()) news = { i: 0, p: 0 };
+    else if (ov.news_seen !== HELLO_ID) hello = { i: 0 };
+    else healWatch();
+  }
   render();
 }
 
@@ -104,6 +108,7 @@ async function mustRun() {
   if (key) { must = null; return keyThenRefresh(); }
   if (!staleMods().length) { must = null; toast(tr('mu_done')); }
   afterUpdate();
+  if (must && must.bad.length) healSoon();
 }
 
 // ------------------------------------------------------------ "What's new"
@@ -128,8 +133,7 @@ function newsPage(i) {
 
 function newsClose() {
   news = null;
-  ov.news_seen = NEWS.id;
-  call('news_seen', { id: NEWS.id }).catch((e) => console.error(e));
+  if (ov.news_seen !== HELLO_ID) { ov.news_seen = NEWS.id; call('news_seen', { id: NEWS.id }).catch((e) => console.error(e)); }
   render();
 }
 
@@ -146,12 +150,13 @@ document.addEventListener('click', (ev) => {
   if (d.npic) { news.p = Number(d.npic); return render(); }
   if (d.nmod) { newsClose(); return openMod(d.nmod, document.querySelector(`.mini[data-fam="${d.nmod}"]`)); }
   newsClose();
+  afterUpdate();
 });
 document.addEventListener('keydown', (ev) => {
   if (!winOpen()) return;
   ev.stopImmediatePropagation(); // the page under the window does not move
   if (!news || (must && !must.later)) return;
-  if (ev.key === 'Escape') newsClose();
+  if (ev.key === 'Escape') { newsClose(); afterUpdate(); }
   if (ev.key === 'ArrowRight' && news.i < newsN() - 1) newsPage(news.i + 1);
   if (ev.key === 'ArrowLeft' && news.i) newsPage(news.i - 1);
 }, true);

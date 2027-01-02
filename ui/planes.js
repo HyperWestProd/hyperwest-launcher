@@ -231,7 +231,8 @@ async function runPlanes(ids, action) {
   if (page.name !== 'family' && page.name !== 'mods' && !bad.length) openG = '';
   if (text) { if ($('main').querySelector('.pfoot')) result = { text, bad: !!bad.length }; else toast(text, !!bad.length); }
   render();
-  if (key) keyThenRefresh();
+  if (key) return keyThenRefresh();
+  if (bad.length && action === 'install') healSoon();
 }
 
 function renderRemove() {

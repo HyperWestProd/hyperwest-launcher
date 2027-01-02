@@ -21,6 +21,7 @@ const HT = {
     h_err: (e) => `Не получилось: ${e}`, h_did_mod: (x) => `Поставила заново: ${x}`, h_did_web_on: 'Закрыла зависший браузер iPad', h_did_read_only: 'Открыла файлы для записи', h_did_dcs_on: 'Закрыла DCS',
     h_scan_d: 'Обычно это занимает меньше минуты.', h_scanning: 'Анализ', h_healing: 'Лечу', h_fine: 'Отлично', h_nohelp: 'Не помогло', h_saveas: 'Выбрать папку', h_on_desk: 'На рабочем столе', h_in_folder: 'Здесь',
     h_pack_do: ['Нажми «Сохранить отчёт». Файл ляжет на рабочий стол.', 'Отправь его нам в Telegram или Discord.'], h_you_t: 'Нужна твоя помощь', h_err_t: 'Ошибка',
+    h_auto_t: (n) => (n === 1 ? 'Мод перестал работать' : 'Моды перестали работать'), h_auto_d: 'Заметила это при проверке. Скорее всего, обновилась DCS. Нажми, и я поставлю всё заново.',
     f: {
       dcs_on: ['DCS запущен', 'Пока игра открыта, моды не поставить. Если её не видно, она зависла в фоне. Несохранённое в игре пропадёт.', 'Закрыть DCS'],
       web_on: ['Завис браузер iPad', 'Он держит файлы мода и мешает установке.'],
@@ -57,6 +58,7 @@ const HT = {
     h_err: (e) => `Не вдалося: ${e}`, h_did_mod: (x) => `Встановила заново: ${x}`, h_did_web_on: 'Закрила завислий браузер iPad', h_did_read_only: 'Відкрила файли для запису', h_did_dcs_on: 'Закрила DCS',
     h_scan_d: 'Зазвичай це займає менше хвилини.', h_scanning: 'Аналіз', h_healing: 'Лікую', h_fine: 'Чудово', h_nohelp: 'Не допомогло', h_saveas: 'Вибрати теку', h_on_desk: 'На робочому столі', h_in_folder: 'Тут',
     h_pack_do: ['Натисни «Зберегти звіт». Файл зʼявиться на робочому столі.', 'Надішли його нам у Telegram або Discord.'], h_you_t: 'Потрібна твоя допомога', h_err_t: 'Помилка',
+    h_auto_t: (n) => (n === 1 ? 'Мод перестав працювати' : 'Моди перестали працювати'), h_auto_d: 'Помітила це під час перевірки. Найімовірніше, оновилася DCS. Натисни, і я поставлю все заново.',
     f: {
       dcs_on: ['DCS запущено', 'Поки гра відкрита, моди не встановити. Якщо її не видно, вона зависла у фоні. Незбережене в грі пропаде.', 'Закрити DCS'],
       web_on: ['Завис браузер iPad', 'Він тримає файли мода й заважає встановленню.'],
@@ -93,6 +95,7 @@ const HT = {
     h_err: (e) => `It did not work: ${e}`, h_did_mod: (x) => `Installed again: ${x}`, h_did_web_on: 'Closed the stuck iPad browser', h_did_read_only: 'Opened the files for writing', h_did_dcs_on: 'Closed DCS',
     h_scan_d: 'It usually takes less than a minute.', h_scanning: 'Checking', h_healing: 'Healing', h_fine: 'Great', h_nohelp: 'It did not help', h_saveas: 'Choose a folder', h_on_desk: 'On your desktop', h_in_folder: 'Here',
     h_pack_do: ['Press “Save the report”. The file goes to your desktop.', 'Send it to us on Telegram or Discord.'], h_you_t: 'I need your help', h_err_t: 'Error',
+    h_auto_t: (n) => (n === 1 ? 'A mod stopped working' : 'Mods stopped working'), h_auto_d: 'I noticed it during a check. Most likely DCS was updated. Press the button and I will install it again.',
     f: {
       dcs_on: ['DCS is running', 'Mods cannot be installed while the game is open. If you do not see it, it is stuck in the background. Anything unsaved in the game is lost.', 'Close DCS'],
       web_on: ['The iPad browser is stuck', 'It holds the files of the mod and blocks the install.'],
@@ -156,7 +159,7 @@ function healPaint() {
   if (s === 'scan') { body = `${head(tr('h_scan_t'), tr('h_scan_d'))}<ul class="fsteps">${H_STEPS.map((x, i) => `<li class="${i < h.at ? 'ok' : i === h.at ? 'now' : ''}"><i>${i < h.at ? tickIcon : i === h.at ? spinner : ''}</i>${esc(tr('h_' + x))}</li>`).join('')}</ul>`; main = ['', tr('h_scanning')]; }
   if (s === 'found') {
     const dcs = h.finds.some((f) => f.id === 'dcs_on'), n = dcs ? 0 : autoFinds().length; // nothing can be installed while DCS runs
-    body = `${head(n ? tr('h_found_t', h.finds.length) : tr('h_you_t'), tr(dcs ? 'h_found_dcs' : n ? 'h_found_d' : 'h_found_you'))}<ul class="hfind">${h.finds.map(findRow).join('')}</ul>${err}`;
+    body = `${head(h.auto ? tr('h_auto_t', h.finds.length) : n ? tr('h_found_t', h.finds.length) : tr('h_you_t'), tr(h.auto ? 'h_auto_d' : dcs ? 'h_found_dcs' : n ? 'h_found_d' : 'h_found_you'))}<ul class="hfind">${h.finds.map(findRow).join('')}</ul>${err}`;
     main = n ? ['fix', n > 1 ? tr('h_heal_n', n) : tr('h_heal')] : ['scan', tr('h_again')];
     mood = n ? '' : 'you';
     if (h.tries > 1) side = [['pack', tr('h_report')]];
@@ -199,7 +202,7 @@ const healWait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 async function healScan() {
   const h = heal;
-  Object.assign(h, { step: 'scan', at: 0, err: '', bad: false, end: false, finds: [], notes: [], tries: h.tries + 1 });
+  Object.assign(h, { step: 'scan', auto: false, at: 0, err: '', bad: false, end: false, finds: [], notes: [], tries: h.tries + 1 });
   render();
   for (const [i, step] of H_STEPS.entries()) {
     h.at = i; render();
@@ -305,6 +308,39 @@ async function healSave(own) {
   render();
 }
 
+// ------------------------------------------------------------ the window comes by itself
+const healFree = () => !heal && !busy && !gate && !boot && !wiz && !fixer && !ask && !news && !hello;
+
+// An install has just failed: a moment to see the red error and the green button, then the window opens over them.
+function healSoon() {
+  const was = fails;
+  setTimeout(() => {
+    if (!healFree() || fails !== was || !was.length) return;
+    if (must) must.later = true;
+    healStart(was.map((f) => f.id).filter(Boolean), was.map((f) => f.text).join('\n'));
+  }, 1600);
+}
+
+// After the start and with every check for updates: a mod that the player has and that no longer works (a DCS update, an antivirus).
+// The same trouble is shown once, so a player who closed the window is not asked again and again.
+async function healWatch() {
+  if (healWatch.on || !healFree() || !ov.env.dcs_found || (!T && !location.hash.includes('watch'))) return;
+  healWatch.on = true;
+  try {
+    const got = await within(60000, call('heal_scan', { step: 'mods', ids: [] }));
+    const finds = got.filter((f) => f.fix === 'auto' && f.id !== 'old' && byId(f.mod_id) && byId(f.mod_id).status === 'broken');
+    const sig = finds.map((f) => `${f.id} ${f.mod_id} ${byId(f.mod_id).version} ${ov.env.version || ''}`).sort().join('|');
+    let seen = '';
+    try { seen = localStorage.getItem('heal_seen') || ''; } catch (e) { /* then it is shown once in every start */ }
+    if (!finds.length || sig === seen || sig === healWatch.sig || !healFree() || (must && !must.later)) return;
+    healWatch.sig = sig;
+    try { localStorage.setItem('heal_seen', sig); } catch (e) { /* see above */ }
+    healStart();
+    Object.assign(heal, { step: 'found', auto: true, finds, tries: 1, notes: finds.map((f) => ({ ...f })) });
+    render();
+  } catch (e) { console.error(e); } finally { healWatch.on = false; }
+}
+
 // ids: mods that have just failed, text: what the launcher said about them
 function healStart(ids = [], text = '') {
   if (busy) return;
@@ -333,12 +369,13 @@ document.addEventListener('click', (ev) => {
 function demoHeal(cmd, a, d) {
   const on = (x) => location.hash.includes(x);
   if (cmd === 'heal_scan') {
+    if (on('watch') && !demoHeal.fixed) return Promise.resolve(a.step === 'mods' ? d.mods.filter((m) => m.status === 'broken').map((m) => ({ id: 'broken', fix: 'auto', arg: m.title, mod_id: m.id })) : []);
     const { fixed, web } = demoHeal, f = (id, fix, arg = '', mod_id = '') => ({ id, fix, arg, mod_id });
     const all = on('heal-you') ? (fixed ? {} : { computer: [f('no_write', 'open', 'Saved Games')], game: [f('game_steam', 'open', 'keyboard/default.lua')] })
       : on('heal') && !fixed ? { places: web ? [] : [f('web_on', 'auto')], mods: [f('failed', 'auto', 'iPad для Су-27', 'su27-tablet'), f('pack', 'auto', 'LiteMap (PvE)', 'litemap')] } : {};
     return Promise.resolve(all[a.step] || []);
   }
-  if (cmd === 'heal_mod') return new Promise((ok, no) => setTimeout(() => { if (on('heal-no')) return no('Установщик остановился (код 1). Причина: Access is denied. Всё возвращено как было.'); demoHeal.fixed = true; ok(d); }, 1300));
+  if (cmd === 'heal_mod') return new Promise((ok, no) => setTimeout(() => { if (on('heal-no')) return no('Установщик остановился (код 1). Причина: Access is denied. Всё возвращено как было.'); demoHeal.fixed = true; if (on('watch')) d.mods.filter((m) => m.status === 'broken').forEach((m) => { m.status = 'installed'; }); ok(d); }, 1300));
   if (cmd === 'heal_fix') demoHeal.web = true;
   if (cmd === 'heal_open') demoHeal.fixed = true;
   return new Promise((ok) => setTimeout(ok, 500));
