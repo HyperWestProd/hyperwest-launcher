@@ -551,6 +551,8 @@ fn lost_game_file(ctx: &Ctx, cat: &Catalog, m: &Mod) -> Option<String> {
     Some(tail.join("/"))
 }
 
+const SETTLE: std::time::Duration = std::time::Duration::from_millis(if cfg!(test) { 150 } else { 2000 });
+
 /// `keep`: a mod that is taken off only to be put into another folder leaves the player's settings of it in place.
 fn do_action<R: Runtime>(app: &AppHandle<R>, m: &Mod, install: bool, purge: bool, keep: bool) -> Result<(), String> {
     let s = state::load_settings();
@@ -639,6 +641,14 @@ fn do_action<R: Runtime>(app: &AppHandle<R>, m: &Mod, install: bool, purge: bool
         if install && !m.detect.ok.iter().all(|c| check_passes_in(&ctx, m, c, &dir)) {
             return Err(t("check_failed", &[]));
         }
+        if install {
+            proof::remember(&ctx, m, &dir);
+            // an antivirus needs a moment: what it takes right after the install is noticed before the player is told "done"
+            std::thread::sleep(SETTLE);
+            if let Some(f) = proof::lost(&ctx, m, &m.version).or_else(|| net::damaged(&dir)) {
+                return Err(t("file_gone", &[&f]));
+            }
+        }
         let now = working_mods(&ctx, &cat, &m.id);
         match healthy.iter().find(|id| !now.contains(id)) {
             Some(id) => Err(t("hurts_other", &[&title_of(&cat, id)])),
@@ -663,9 +673,7 @@ fn do_action<R: Runtime>(app: &AppHandle<R>, m: &Mod, install: bool, purge: bool
             }
         });
     }
-    if install {
-        proof::remember(&ctx, m, &dir);
-    } else {
+    if !install {
         proof::forget(&m.id);
     }
     // what this action took from a neighbour that still works was meant to go
@@ -1482,6 +1490,25 @@ mod tests {
         assert_eq!(status()[1], "broken");
         do_action(app, &cat.mods[1], true, false, false).unwrap();
         assert_eq!(status()[1], "installed");
+
+        // the antivirus takes it again, before the launcher has said "done": no "done" then, and all is as it was
+        let (dll, a) = (root.join("sg/Scripts/two/b.dll"), root.join("sg/Scripts/two/a.lua"));
+        std::fs::remove_file(&dll).unwrap();
+        let (d, stop) = (dll.clone(), std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)));
+        let (st, list) = (stop.clone(), state::dir().join("proofs/two.json"));
+        proof::forget("two"); // it is written again when the installer is done
+        let thief = std::thread::spawn(move || while !st.load(Ordering::SeqCst) {
+            if std::fs::metadata(&list).is_ok_and(|x| x.len() > 0) {
+                let _ = std::fs::remove_file(&d);
+            }
+        });
+        std::fs::write(&a, "mine").unwrap();
+        let told = do_action(app, &cat.mods[1], true, false, false).unwrap_err();
+        stop.store(true, Ordering::SeqCst);
+        thief.join().unwrap();
+        assert!(told.contains("b.dll"), "{told}");
+        assert!(!dll.exists() && std::fs::read_to_string(&a).unwrap() == "mine");
+        do_action(app, &cat.mods[1], true, false, false).unwrap();
 
         // the power went off in the middle of an install: the next start puts the old files back and says so once
         let dir = root.join("sg/Scripts/two");
