@@ -29,7 +29,7 @@ function chainHtml(m) {
   const label = busy ? tr('pl_busy') : blocked ? tr('sub_no_module') : !todo.length ? tr('ch_all')
     : ok ? tr(m.status === 'update' ? 'ch_new' : m.status === 'broken' ? 'ch_fix' : 'ch_one', name) : has ? tr('ch_back') : tr(isInst(n) ? 'ch_upd' : 'ch_both');
   const tools = has ? `<span class="pa"><button data-again="${esc(m.id)}" title="${esc(tr('b_reinstall'))}" aria-label="${esc(tr('b_reinstall'))}">${I.upd('#DCE3ED', 16)}</button><button data-ask="${esc(m.id)}" title="${esc(tr('b_remove'))}" aria-label="${esc(tr('b_remove'))}">${binIcon}</button></span>` : '';
-  const done = result && !busy ? `<div class="pres ${result.bad ? 'ko' : ''}">${result.bad ? crossIcon : tickIcon}<span>${esc(result.text)}${result.bad ? reportBtn() : ''}</span></div>` : '';
+  const done = result && !busy ? `<div class="pres ${result.bad ? 'ko' : ''}">${result.bad ? crossIcon : tickIcon}<span><span class="kot">${esc(result.text)}</span>${result.bad ? reportBtn() : ''}</span></div>` : '';
   return `<div class="ph2"><span>${esc(tr('ch_t'))}</span></div>
     <div class="plist">${chainRow(n, ok ? okBox : tickBox(true), ok ? tr('ch_has', n.installed_version || n.version) : isInst(n) ? tr('ch_old', n.installed_version || '?', m.needs.min + '+') : tr('ch_no'), ok ? '' : 'upd')}
       <div class="link ${ok ? 'ok' : ''}"></div>

@@ -156,7 +156,7 @@ function failed(id, e, first) {
   fails.push({ id, text: String(e) });
   $('logCopy').hidden = false;
 }
-const reportBtn = () => (fails.length ? `<span class="hrow">${healBtn()}</span><button class="rep" data-report>${esc(tr('rep_copy'))}</button>` : '');
+const reportBtn = () => (fails.length ? `${healBtn()}<button class="rep" data-report>${esc(tr('rep_copy'))}</button>` : '');
 async function copyReport() {
   try {
     const text = await call('error_report', { ids: fails.map((f) => f.id), text: fails.map((f) => (fails.length > 1 ? `${f.id}: ${f.text}` : f.text)).join('\n') });
@@ -892,6 +892,7 @@ function render() {
     if (over) document.querySelector('.win').insertAdjacentHTML('beforeend', over);
     render.over = over;
   }
+  healPaint();
   syncVideo();
   const again = field && $(field.id);
   if (again && again !== document.activeElement) { again.focus(); again.setSelectionRange(field.a, field.b); }

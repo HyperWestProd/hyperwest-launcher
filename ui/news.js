@@ -75,7 +75,7 @@ function mustRow(m) {
 function renderMust() {
   const ms = must.run ? must.ids.map(byId) : staleMods(), n = ms.length, bad = must.bad.length;
   return `<div class="clask"><div class="wbox must" role="dialog" aria-modal="true"><h2>${esc(tr(bad ? 'mu_bad_t' : 'mu_t'))}</h2>
-    <div class="d">${esc(tr(bad ? 'mu_bad_d' : 'mu_d'))}</div>${bad ? `<div class="pres ko">${crossIcon}<span>${esc([...new Set(must.bad)].join(' '))}${reportBtn()}</span></div>` : ''}
+    <div class="d">${esc(tr(bad ? 'mu_bad_d' : 'mu_d'))}</div>${bad ? `<div class="pres ko">${crossIcon}<span><span class="kot">${esc([...new Set(must.bad)].join(' '))}</span>${reportBtn()}</span></div>` : ''}
     <div class="mus">${ms.map(mustRow).join('')}</div>
     <div class="wnav"><small>${esc(tr(must.run ? 'pl_rest' : 'mu_keep'))}</small><span class="sp"></span>${bad && !must.run ? `<button class="btn" data-mustlater>${esc(tr('mu_later'))}</button>` : ''}
       <button class="btn p" data-mustgo ${must.run ? 'disabled' : ''}>${must.run ? spinner : I.upd('#1C0B00')}${esc(tr(must.run ? 'pl_busy' : bad ? 'b_retry' : 'mu_go', n))}</button></div></div></div>`;
