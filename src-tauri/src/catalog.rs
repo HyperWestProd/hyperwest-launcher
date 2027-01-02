@@ -51,9 +51,6 @@ pub struct Mod {
     #[serde(default)]
     pub title_i18n: I18n,
     pub touches_dcs: bool,
-    /// "alpha" = a test version, the launcher marks it with a red ALPHA TEST plate
-    #[serde(default)]
-    pub stage: String,
     /// false = shown as "coming soon", cannot be installed (switched on GitHub, no launcher update needed)
     #[serde(default = "yes")]
     pub enabled: bool,
@@ -210,10 +207,19 @@ struct KnownMod {
     shared: Vec<String>,
 }
 
+fn no_alpha(s: &str) -> String {
+    let s = if s.starts_with("ALPHA TEST\n") { s.split_once("\n\n").map_or("", |x| x.1) } else { s };
+    s.replace(" (ALPHA TEST)", "")
+}
+
 /// Mods published before `guard`, `shared` and common families existed: adds what their catalog entry does not say yet.
 fn complete(mut cat: Catalog) -> Catalog {
     let mut known: Known = serde_json::from_str(include_str!("../known.json")).expect("known.json is broken");
     for m in &mut cat.mods {
+        // the test is over: the texts of the mods still begin with it
+        for s in m.guide.iter_mut().chain(m.guide_i18n.values_mut()).chain(m.changelog.iter_mut()).chain(m.changelog_i18n.values_mut()) {
+            *s = no_alpha(s);
+        }
         if m.enabled_with_needs && m.needs.is_some() {
             m.enabled = true;
         }
@@ -240,9 +246,7 @@ fn cache_path() -> std::path::PathBuf {
 
 /// The last catalog downloaded from GitHub (saved on disk), else the built-in one.
 pub fn load() -> Catalog {
-    std::fs::read_to_string(cache_path())
-        .ok()
-        .and_then(|t| serde_json::from_str(&t).ok())
+    crate::state::read_safe(&cache_path(), |t| serde_json::from_str::<Catalog>(t).ok().filter(|c| !c.mods.is_empty()))
         .map(complete)
         .unwrap_or_else(builtin)
 }
@@ -266,7 +270,10 @@ pub fn refresh() -> Result<Catalog, String> {
     }
     let text = text.ok_or_else(|| crate::i18n::t("offline", &[&last]))?;
     let cat: Catalog = serde_json::from_str(&text).map_err(|e| crate::i18n::t("bad_catalog", &[&e.to_string()]))?;
-    let _ = std::fs::write(cache_path(), &text);
+    if cat.mods.is_empty() {
+        return Err(crate::i18n::t("bad_catalog", &["0"]));
+    }
+    let _ = crate::state::write_safe(&cache_path(), text.as_bytes());
     Ok(complete(cat))
 }
 
@@ -279,6 +286,13 @@ mod tests {
         for (v, min, yes) in [("7.5", "6.8", true), ("6.8", "6.8", true), ("6.10", "6.8", true), ("7", "6.8", true), ("6.0.2", "6.8", false), ("0.12", "1.0", false), ("", "6.8", false)] {
             assert_eq!(not_older(v, min), yes, "{v} {min}");
         }
+    }
+
+    #[test]
+    fn the_alpha_test_is_over() {
+        assert_eq!(no_alpha("ALPHA TEST\n• Это пробная версия.\n\nУСТАНОВКА\n• Закрой DCS"), "УСТАНОВКА\n• Закрой DCS");
+        assert_eq!(no_alpha("v0.4: версия (ALPHA TEST), 333"), "v0.4: версия, 333");
+        assert_eq!(no_alpha("УСТАНОВКА\n\nЕЩЁ"), "УСТАНОВКА\n\nЕЩЁ");
     }
 
     #[test]

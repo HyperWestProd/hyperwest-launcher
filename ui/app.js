@@ -44,8 +44,6 @@ const slide1 = (fid, i, size) => slides(fid)[i] !== 'video' ? photo(fid, i - (PA
   : `<div class="ph vid" style="background-image:url('${slidePic(fid, i, '-s')}')"><img src="${slidePic(fid, i)}" alt=""><video muted loop playsinline preload="none" disablepictureinpicture data-vid="${fid}"></video><span class="vbadge">▶</span></div>`;
 const photo = (fid, i, size) => `<div class="ph" style="background-image:url('${shot(fid, i, '-s')}')"><img src="${shot(fid, i, size)}" alt="" decoding="async"></div>`;
 const plate = (m) => `<span class="mc">${m.module === 'ALL' ? I.any() : ['MiG-29', 'Su-27', 'Su-25', 'MiG-29FC'].includes(m.module) ? I.mig() : ''}${esc(planeName(m))}</span>`;
-const alphaTag = (cls = '') => `<span class="alpha ${cls}">ALPHA TEST</span>`; // a test version, "stage" in mod.json
-const isAlpha = (fid) => modsOf(fid).some((m) => m.stage === 'alpha');
 const NY = [11, 0].includes(new Date().getMonth()); // New Year look: December and January only
 const spinner = '<span class="spin"></span>';
 const isInst = (m) => ['installed', 'broken', 'update'].includes(m.status);
@@ -188,6 +186,11 @@ if (T) {
     l.scrollTop = l.scrollHeight;
   });
   T.event.listen('moving', (e) => onMoving(e.payload));
+  T.event.listen('stay', () => toast(tr('t_stay'), true)); // the window was asked to close in the middle of an install
+  // errors of the window go to the journal, and with it into the report
+  const note = (x) => { if ((note.n = (note.n || 0) + 1) <= 20) call('ui_error', { text: String((x && x.stack) || x) }).catch(() => {}); };
+  addEventListener('error', (e) => note(e.error || e.message));
+  addEventListener('unhandledrejection', (e) => note(e.reason));
   T.event.listen('launcher_progress', (e) => { luBusy = e.payload; render(); });
 }
 
@@ -283,8 +286,8 @@ const CARD_SHOTS = 6; // photos a card in the list turns over under the mouse
 function familyCard(f) {
   const ms = modsOf(f.id), a = famAction(f), one = ms.length === 1 ? ms[0] : null, t = info(f), k = (one && pageKey(one)) || f.id; // with one aircraft chosen: its photos
   const ver = one ? (one.status === 'update' ? `${esc(one.installed_version)} → ${esc(one.version)}` : 'v' + esc(one.version)) : '';
-  const cover = t ? `${photo(k, 0, '-m')}<div class="dots">${PAGES[k].shots.slice(0, CARD_SHOTS).map((_, i) => `<i class="${i ? '' : 'on'}"></i>`).join('')}</div>` : `<span class="noimg">${I[iconKey(f)]('#fff', 96)}${isAlpha(f.id) ? alphaTag('l') : ''}</span>`;
-  return `<div class="card" style="${tint(f)}" data-fam="${esc(f.id)}" data-key="${esc(k)}"><div class="cover">${cover}<div class="mods">${plates(ms)}${t && ms.length === 1 && isAlpha(f.id) ? alphaTag('m') : ''}</div></div>
+  const cover = t ? `${photo(k, 0, '-m')}<div class="dots">${PAGES[k].shots.slice(0, CARD_SHOTS).map((_, i) => `<i class="${i ? '' : 'on'}"></i>`).join('')}</div>` : `<span class="noimg">${I[iconKey(f)]('#fff', 96)}</span>`;
+  return `<div class="card" style="${tint(f)}" data-fam="${esc(f.id)}" data-key="${esc(k)}"><div class="cover">${cover}<div class="mods">${plates(ms)}</div></div>
     <div class="in"><div class="top">${tile(f)}<div><button class="nm" data-fam="${esc(f.id)}">${esc(famName(f))}</button><div class="ds">${esc(f.desc)}</div></div></div>
     <div class="bot"><div class="row">${a.st}<span class="ver">${ver}</span></div>${a.btn}</div></div>${openG === f.id && ms.length > 1 ? cardPanel(f) : ''}</div>`;
 }
@@ -311,7 +314,7 @@ const flagships = () => Object.keys(PAGES).map(fam).filter(Boolean);
 
 function heroText() {
   const f = fam(feat), a = famAction(f, 'l');
-  return `<div class="mods">${plates(modsOf(f.id))}${modsOf(f.id).length === 1 && isAlpha(f.id) ? alphaTag('m') : ''}${a.st}</div><h1>${esc(info(f).hero)}</h1><p>${esc(info(f).lead)}</p>
+  return `<div class="mods">${plates(modsOf(f.id))}${a.st}</div><h1>${esc(info(f).hero)}</h1><p>${esc(info(f).lead)}</p>
     <div class="row">${a.open ? '' : a.btn}<button class="btn l glass" data-fam="${esc(f.id)}">${esc(tr('b_more'))}</button></div>`;
 }
 
@@ -390,9 +393,9 @@ function modRow(m, showTitle) {
   else if (m.status === 'update') actions = btn('install', 'p', 'b_update', I.upd('#1C0B00', 15)) + btn('uninstall', 'g danger', 'b_remove');
   else if (m.status === 'broken') actions = btn('install', 'p', 'b_fix', I.upd('#1C0B00', 15)) + btn('uninstall', 'g danger', 'b_remove');
   else if (m.status === 'not_installed') actions = btn('install', 'p', 'b_install', I.dl('#1C0B00'));
-  if (showTitle === 'side') return `<div class="mside"><div class="row">${plate(m)}${m.stage === 'alpha' ? alphaTag() : ''}${pill(m.status)}</div>${actions ? `<div class="acts">${actions}</div>` : ''}<div class="sb">${esc(sub)}</div></div>`;
+  if (showTitle === 'side') return `<div class="mside"><div class="row">${plate(m)}${pill(m.status)}</div>${actions ? `<div class="acts">${actions}</div>` : ''}<div class="sb">${esc(sub)}</div></div>`;
   return `<div class="mrow ${dim ? 'dim' : ''}" style="${fam(m.family) ? tint(fam(m.family)) : ''}">${fam(m.family) ? tile(fam(m.family)) : ''}
-    <div><div class="n">${esc(showTitle || m.module === 'ALL' ? m.title : m.module_name)}${m.stage === 'alpha' ? alphaTag() : ''}</div><div class="sb">${esc(sub)}</div></div>
+    <div><div class="n">${esc(showTitle || m.module === 'ALL' ? m.title : m.module_name)}</div><div class="sb">${esc(sub)}</div></div>
     <div class="r">${pill(m.status)}${actions}</div></div>`;
 }
 
@@ -432,7 +435,7 @@ function pageFamily(fid) {
   const gallery = p ? `<div class="shot"><button class="full" data-big aria-label="${esc(tr('b_big'))}">${slide1(fid, view.shot)}</button>
       <button class="ar l" data-step="-1" aria-label="${esc(tr('b_prev'))}">${I.left('#fff')}</button><button class="ar r" data-step="1" aria-label="${esc(tr('b_next'))}">${I.right('#fff')}</button><span class="cnt">${view.shot + 1} / ${slides(fid).length}</span></div>
     <div class="thumbs">${slides(fid).map((x, i) => `<button class="${i === view.shot ? 'on' : ''}${x === 'video' ? ' tv' : ''}" data-shot="${i}" aria-label="${i + 1}"><img src="${slidePic(fid, i, '-s')}" alt=""></button>`).join('')}</div>`
-    : `<div class="shot noimg">${I[iconKey(f)]('#fff', 150)}${isAlpha(fid) ? alphaTag('xl') : ''}</div>`;
+    : `<div class="shot noimg">${I[iconKey(f)]('#fff', 150)}</div>`;
   return `<div class="modpage" style="${tint(f)}"><div class="crumb"><a data-back>${I.left('#A3AEBF', 15)}${esc(tr(BACK[view.from]))}</a></div>
     <div class="mhead"><div class="gal">${gallery}</div>
       <aside><div class="ttl">${tile(f, 'big', 50)}<h1${famName(f).length > 14 ? ' class="long"' : ''}>${esc(famName(f))}</h1></div><p class="lead">${esc(info(f) ? info(f).lead : f.desc)}</p>
@@ -869,6 +872,7 @@ function drawnNow() {
 
 function render() {
   if (!ov) return;
+  if (ov.recovered && ov.recovered.length && !boot && !gate) { const names = ov.recovered.join(', '); ov.recovered = []; toast(tr('t_back', names)); }
   const foc = document.activeElement, field = foc && foc.id && foc.matches('input') ? { id: foc.id, a: foc.selectionStart, b: foc.selectionEnd } : null;
   renderTop();
   renderSide();
@@ -1037,7 +1041,7 @@ function demo(cmd, args) {
       ['mig29-lights', 'lights', 'MiG-29', 'Новогодняя гирлянда для МиГ-29А', '0.6', '0.4', 2.7], ['su27-lights', 'lights', 'Su-27', 'Новогодняя гирлянда для Су-27', '0.4', '0.4', 3], ['su25-lights', 'lights', 'Su-25', 'Новогодняя гирлянда для Су-25', '0.1', '', 3], ['mig29fc-lights', 'lights', 'MiG-29FC', 'Новогодняя гирлянда для МиГ-29 ГС (А, Г, С)', '0.1', '', 3],
       ['shahed-238-ai', 'drone', 'ALL', 'Shahed-238 (дрон ИИ)', '0.9.8', '', 9]].map(([id, family, module, title, version, had, mb, need, min]) => {
       const h = location.hash, now = h.includes('none') ? '' : h.includes('old') ? had : h.includes('full') ? version : { 'mig29-tablet': version, litemap: version }[id] || '', status = h.includes('watch') && id === 'mig29-tablet' && !demoHeal.fixed ? 'broken' : !now ? 'not_installed' : now === version ? 'installed' : 'update', web = family === 'ipad';
-      return { id, family, module, title, version, status, changelog: `v${version}: новая версия.`, stage: ['Su-27', 'Su-25', 'MiG-29FC'].includes(module) || need ? 'alpha' : '', module_name: { ALL: 'Любой модуль', 'MiG-29': 'МиГ-29А', 'MiG-29FC': 'МиГ-29 ГС (А, Г, С)', 'Su-27': 'Су-27 (Flaming Cliffs)', 'Su-25': 'Су-25 (Flaming Cliffs)' }[module], touches_dcs: module !== 'ALL', author: need ? 'HyperWest Mods, 3D: Currenthill' : '',
+      return { id, family, module, title, version, status, changelog: `v${version}: новая версия.`, module_name: { ALL: 'Любой модуль', 'MiG-29': 'МиГ-29А', 'MiG-29FC': 'МиГ-29 ГС (А, Г, С)', 'Su-27': 'Су-27 (Flaming Cliffs)', 'Su-25': 'Су-25 (Flaming Cliffs)' }[module], touches_dcs: module !== 'ALL', author: need ? 'HyperWest Mods, 3D: Currenthill' : '',
         needs: need ? { id: need, min } : null, web, web_ready: web && status === 'installed', can_purge: web && status === 'installed', guide: '', before: '', stale: !!now && h.includes('old'),
         installed_version: now, installed_dcs_version: '2.9.34.31370', package_dir: '', source_url: '', download_size: mb * 1048576 };
     }),

@@ -12,6 +12,10 @@ pub fn t(key: &str, args: &[&str]) -> String {
     let l = lang();
     let (ru, uk, en) = match key {
         "dcs_running" => ("DCS запущен. Закрой DCS полностью и повтори.", "DCS запущено. Закрий DCS повністю і повтори.", "DCS is running. Close DCS completely and try again."),
+        "dcs_updating" => ("DCS сейчас обновляется или проверяет файлы. Дождись конца и повтори.", "DCS зараз оновлюється або перевіряє файли. Дочекайся кінця і повтори.", "DCS is updating or checking its files. Wait until it is done and try again."),
+        "busy_other" => ("Открыт ещё один такой лаунчер, и он сейчас работает. Дождись его и повтори.", "Відкрито ще один такий лаунчер, і він зараз працює. Дочекайся його і повтори.", "Another window of this launcher is working now. Wait for it and try again."),
+        "no_space" => ("Мало места на диске {0}. Освободи хотя бы {1} ГБ и повтори. Ничего не изменено.", "Мало місця на диску {0}. Звільни хоча б {1} ГБ і повтори. Нічого не змінено.", "Not enough space on drive {0}. Free at least {1} GB and try again. Nothing was changed."),
+        "script_slow" => ("Установщик завис и был остановлен.", "Інсталятор завис, і його зупинено.", "The installer hung and was stopped."),
         "bad_paths" => ("Сначала исправь папки в Настройках.", "Спочатку виправ теки в Налаштуваннях.", "Fix the folders in Settings first."),
         "no_dcs" => ("Папка DCS не найдена. Укажи её в Настройках.", "Теку DCS не знайдено. Вкажи її в Налаштуваннях.", "DCS folder not found. Set it in Settings."),
         "no_sg" => ("Папка Saved Games не найдена: {0}", "Теку Saved Games не знайдено: {0}", "Saved Games folder not found: {0}"),

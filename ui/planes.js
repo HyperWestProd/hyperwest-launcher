@@ -58,7 +58,7 @@ function planeRow(m) {
     : { installed: tr('pl_has', m.installed_version || m.version), update: `${m.installed_version} → ${m.version}`, broken: tr('pl_broken'), not_installed: `v${m.version}${m.download_size ? ` · ${mbText(mbOf(m))} ${tr('cl_mb')}` : ''}${needOk(m) ? '' : ` · ${tr('nd_with')}`}`,
       no_module: tr('sub_no_module'), locked: tr('st_locked'), no_download: tr('st_no_download') }[m.status];
   const tools = on && !busy && isInst(m) ? `<span class="pa"><button data-again="${esc(m.id)}" title="${esc(tr('b_reinstall'))}" aria-label="${esc(tr('b_reinstall'))}">${I.upd('#DCE3ED', 16)}</button><button data-ask="${esc(m.id)}" title="${esc(tr('b_remove'))}" aria-label="${esc(tr('b_remove'))}">${binIcon}</button></span>` : '';
-  return `<div class="pl ${on ? 'on' : ''} ${can || m.status === 'installed' ? '' : 'dim'} ${REDO(m) && !p ? 'upd' : ''}">${box}<button class="pn" data-plane="${esc(m.id)}"><b>${esc(planeName(m))}${m.stage === 'alpha' ? '<em>ALPHA</em>' : ''}</b><small>${esc(sub)}</small></button>${tools}${p !== undefined && p !== null ? progLine(p) : ''}</div>`;
+  return `<div class="pl ${on ? 'on' : ''} ${can || m.status === 'installed' ? '' : 'dim'} ${REDO(m) && !p ? 'upd' : ''}">${box}<button class="pn" data-plane="${esc(m.id)}"><b>${esc(planeName(m))}</b><small>${esc(sub)}</small></button>${tools}${p !== undefined && p !== null ? progLine(p) : ''}</div>`;
 }
 
 function planesHtml(f) {
@@ -138,7 +138,7 @@ function listRow(m) {
   const p = prog ? prog[m.id] : undefined, on = pick.has(m.id), run = p !== undefined;
   const sub = run ? progText(p) : m.status === 'update' ? `${m.installed_version} → ${m.version}` : m.status === 'broken' ? tr('pl_broken') : `v${m.installed_version || m.version}`;
   const news = page.name === 'updates' && !run ? (m.changelog || '').replace(/^v[\d.]+:\s*/, '') : '';
-  return `<button class="lr ${REDO(m) && !run ? 'upd' : ''}" role="checkbox" aria-checked="${on}" data-pick="${esc(m.id)}" ${busy ? 'disabled' : ''}>${run ? progBox(p) : `<span class="bx">${tickBox(on)}</span>`}<b>${esc(planeName(m))}</b>${m.stage === 'alpha' ? '<em>ALPHA</em>' : ''}<small>${esc(sub)}</small>
+  return `<button class="lr ${REDO(m) && !run ? 'upd' : ''}" role="checkbox" aria-checked="${on}" data-pick="${esc(m.id)}" ${busy ? 'disabled' : ''}>${run ? progBox(p) : `<span class="bx">${tickBox(on)}</span>`}<b>${esc(planeName(m))}</b><small>${esc(sub)}</small>
     <span class="nw">${esc(news)}</span>${page.name === 'mymods' && !run ? pill(m.status) : ''}${run ? progLine(p) : ''}</button>`;
 }
 

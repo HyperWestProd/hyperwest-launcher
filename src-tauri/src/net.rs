@@ -37,8 +37,13 @@ pub fn has_list(dir: &Path) -> bool {
     dir.join(LIST).is_file()
 }
 
-fn sha(data: &[u8]) -> String {
+pub fn sha(data: &[u8]) -> String {
     Sha256::digest(data).iter().map(|b| format!("{b:02x}")).collect()
+}
+
+/// sha256 of every file of this package.
+pub fn sums_of(dir: &Path) -> std::collections::HashSet<String> {
+    std::fs::read(dir.join(LIST)).ok().and_then(|b| serde_json::from_slice::<BTreeMap<String, String>>(&b).ok()).unwrap_or_default().into_values().collect()
 }
 
 /// The first file of the package that is gone (an antivirus takes them) or is not what was downloaded.
@@ -57,36 +62,95 @@ pub fn fetch_package(m: &Mod, progress: &dyn Fn(u64, u64)) -> Result<PathBuf, St
         .download
         .as_ref()
         .ok_or_else(|| crate::i18n::t("no_link", &[]))?;
-    let resp = get(&d.url).map_err(|e| match e {
-        ureq::Error::Status(401, _) => KEY_REQUIRED.to_string(),
-        e => crate::i18n::t("dl_failed", &[&e.to_string()]),
-    })?;
-    let mut reader = resp.into_reader();
-    let mut data: Vec<u8> = Vec::with_capacity(d.size as usize);
-    let mut buf = vec![0u8; 256 * 1024];
-    let mut last = 0u64;
-    loop {
-        let n = reader.read(&mut buf).map_err(|e| crate::i18n::t("dl_broken", &[&e.to_string()]))?;
-        if n == 0 {
-            break;
-        }
-        data.extend_from_slice(&buf[..n]);
-        let done = data.len() as u64;
-        if done - last > 512 * 1024 || done == d.size {
-            progress(done, d.size);
-            last = done;
-        }
-    }
-    if sha(&data) != d.sha256.to_lowercase() {
-        return Err(crate::i18n::t("bad_hash", &[]));
-    }
+    let data = load(&d.url, d.size, &d.sha256, 1000, progress)?;
     unpack(data, &dir)?;
     std::fs::write(dir.join(READY), &m.version).map_err(|e| e.to_string())?;
     Ok(dir)
 }
 
+/// Downloads a file and checks it. A broken line is no failure yet: it goes on from the same place a few times, each time after a longer wait.
+/// `size` 0 = not known. `wait`: the first wait in milliseconds.
+pub fn load(url: &str, size: u64, sha256: &str, wait: u64, progress: &dyn Fn(u64, u64)) -> Result<Vec<u8>, String> {
+    let mut data: Vec<u8> = Vec::with_capacity(size.min(1 << 30) as usize);
+    let (mut best, mut tries, mut again, mut shown) = (0usize, 0u32, false, 0u64);
+    let mut buf = vec![0u8; 256 * 1024];
+    let mut why = String::new();
+    while tries < 5 {
+        if tries > 0 {
+            std::thread::sleep(Duration::from_millis(wait << (tries - 1)));
+        }
+        tries += 1;
+        let mut r = agent().get(url).set("Accept-Encoding", "identity");
+        if url.starts_with(SERVER) {
+            r = r.set("X-HW-Key", &key());
+        }
+        if !data.is_empty() {
+            r = r.set("Range", &format!("bytes={}-", data.len()));
+        }
+        let resp = match r.call() {
+            Ok(r) => r,
+            Err(ureq::Error::Status(401, _)) => return Err(KEY_REQUIRED.into()),
+            Err(e) => {
+                let code = if let ureq::Error::Status(c, _) = &e { *c } else { 0 };
+                why = crate::i18n::t("dl_failed", &[&e.to_string()]);
+                match code {
+                    416 => data.clear(),
+                    408 | 429 => {}
+                    400..=499 => return Err(why),
+                    _ => {}
+                }
+                continue;
+            }
+        };
+        let goes_on = resp.status() == 206 && resp.header("Content-Range").is_some_and(|h| h.starts_with(&format!("bytes {}-", data.len())));
+        if !goes_on {
+            data.clear(); // the server sends it from the beginning
+            shown = 0;
+            if resp.status() == 206 {
+                continue;
+            }
+        }
+        let total = if size > 0 { size } else { data.len() as u64 + resp.header("Content-Length").and_then(|s| s.parse::<u64>().ok()).unwrap_or(0) };
+        let mut reader = resp.into_reader();
+        let ended = loop {
+            match reader.read(&mut buf) {
+                Ok(0) => break true,
+                Ok(n) => data.extend_from_slice(&buf[..n]),
+                Err(e) => {
+                    why = crate::i18n::t("dl_broken", &[&e.to_string()]);
+                    break false;
+                }
+            }
+            let done = data.len() as u64;
+            if done - shown > 512 * 1024 || done == total {
+                progress(done, total);
+                shown = done;
+            }
+        };
+        if ended && data.len() as u64 >= total {
+            if sha(&data) == sha256.to_lowercase() {
+                return Ok(data);
+            }
+            why = crate::i18n::t("bad_hash", &[]);
+            if again {
+                break;
+            }
+            (again, shown) = (true, 0);
+            data.clear();
+        } else if ended {
+            why = crate::i18n::t("dl_broken", &["EOF"]);
+        }
+        // it does move: the count starts again. Only a new record counts, so this cannot go on for ever
+        if data.len() > best + (1 << 20) {
+            (best, tries) = (data.len(), 1);
+        }
+    }
+    Err(why)
+}
+
 fn unpack(data: Vec<u8>, dir: &Path) -> Result<(), String> {
     if dir.exists() {
+        let _ = std::fs::remove_file(dir.join(READY)); // first: a folder that is half deleted must not look ready
         std::fs::remove_dir_all(dir).map_err(|e| e.to_string())?;
     }
     std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
@@ -196,5 +260,51 @@ mod tests {
         std::fs::remove_file(dir.join(LIST)).unwrap();
         assert_eq!(damaged(&dir), None, "a package of an older launcher has no list");
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A server that breaks the line: answers one request after another as told, and says from which byte each of them asked.
+    fn server(body: Vec<u8>, ways: Vec<&'static str>) -> (String, std::thread::JoinHandle<Vec<usize>>) {
+        let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/a.zip", l.local_addr().unwrap());
+        let t = std::thread::spawn(move || {
+            let mut asked = Vec::new();
+            for way in ways {
+                let (mut s, _) = l.accept().unwrap();
+                let (mut head, mut b) = (Vec::new(), [0u8; 1]);
+                while !head.ends_with(b"\r\n\r\n") && s.read(&mut b).unwrap() > 0 {
+                    head.push(b[0]);
+                }
+                let head = String::from_utf8_lossy(&head).to_lowercase();
+                let from: usize = head.split("range: bytes=").nth(1).and_then(|x| x.split('-').next()).and_then(|x| x.parse().ok()).unwrap_or(0);
+                asked.push(from);
+                let from = if way == "whole" { 0 } else { from };
+                let part = &body[from..];
+                let ok = if from > 0 { format!("206 Partial Content\r\nContent-Range: bytes {from}-{}/{}", body.len() - 1, body.len()) } else { "200 OK".into() };
+                let status = match way { "gone" => "404 Not Found".into(), "sick" => "503 Busy".into(), _ => ok };
+                let send = match way { "cut" => &part[..part.len() / 2], "gone" | "sick" => &[][..], _ => part };
+                let _ = s.write_all(format!("HTTP/1.1 {status}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", if send.is_empty() { 0 } else { part.len() }).as_bytes());
+                let _ = s.write_all(send);
+            }
+            asked
+        });
+        (url, t)
+    }
+
+    #[test]
+    fn a_broken_download_goes_on_from_the_same_place() {
+        let body: Vec<u8> = (0..4000u32).map(|i| (i % 251) as u8).collect();
+        let (good, n) = (sha(&body), body.len() as u64);
+        let run = |ways: Vec<&'static str>, size: u64, hash: &str| {
+            let (url, t) = server(body.clone(), ways);
+            (load(&url, size, hash, 1, &|_, _| {}), t.join().unwrap())
+        };
+        assert_eq!(run(vec!["cut", "sick", "cut", ""], n, &good), (Ok(body.clone()), vec![0, 2000, 2000, 3000]));
+        assert_eq!(run(vec!["cut", ""], 0, &good), (Ok(body.clone()), vec![0, 2000]), "the size is not known");
+        assert_eq!(run(vec!["cut", "whole"], n, &good), (Ok(body.clone()), vec![0, 2000]), "a server that only sends it whole");
+        let (r, asked) = run(vec!["gone"], n, &good);
+        assert!(r.is_err() && asked.len() == 1, "what is not there is not asked for again");
+        let (r, asked) = run(vec!["", ""], n, "00");
+        assert!(r.is_err() && asked == [0, 0], "a wrong file is downloaded once more");
+        assert!(run(vec!["sick"; 5], n, &good).0.is_err());
     }
 }
