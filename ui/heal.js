@@ -227,6 +227,8 @@ async function healScan() {
     if (h.finds.some((f) => f.id === 'folders')) break; // the rest would look into wrong folders
   }
   if (h.at === H_STEPS.length - 1) { h.end = true; healFill(); await healWait(450); if (heal !== h) return; } // the button is seen full
+  try { await within(8000, checkLauncher()); } catch (e) { /* no answer: what was known before is used */ } // it may have come out while this one was open
+  if (heal !== h) return;
   if (lu && lu.available) h.finds.push({ id: 'lu', fix: 'open', arg: lu.latest });
   // what one round of healing did not help with is not promised again
   h.finds.forEach((f) => { if (f.mod_id && h.errs[f.mod_id]) Object.assign(f, { id: 'again', fix: 'you', err: h.errs[f.mod_id] }); });

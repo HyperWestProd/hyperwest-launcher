@@ -2,6 +2,7 @@
 // 1. "Update your mods": every installed mod has to be installed again once ("reinstall" in the catalog, m.stale from the Rust side).
 // 2. "What's new": pages with pictures. Opens by itself once, later from the settings.
 let must = null;   // { run, bad: [texts], later }
+let mustAuto = false; // the work starts by itself once in every start of the launcher, later only with the button
 let news = null;   // { i: page, p: picture of the page }
 
 // need: the window waits until the mods it tells about are really there
@@ -53,7 +54,8 @@ const newsReady = () => Object.entries(NEWS.need).every(([id, v]) => byId(id) &&
 const newsPic = (src, size = '') => `<div class="ph" style="background-image:url('shots/${src}-s.webp')"><img src="shots/${src}${size}.webp" alt=""></div>`;
 
 // ------------------------------------------------------------ "Update your mods"
-const staleMods = () => ov.mods.filter((m) => m.stale).sort((a, b) => !!a.needs - !!b.needs); // the iPad goes before its bombs
+// bombs with the critical bug are among them (crit.js)
+const staleMods = () => ov.mods.filter((m) => m.stale || (critReady() && critOld().includes(m))).sort((a, b) => !!a.needs - !!b.needs); // the iPad goes before its bombs
 // with the mods they need: bombs are not put in without the iPad of their aircraft, even when the iPad itself was taken off
 const mustIds = () => withNeeds(staleMods().map((m) => m.id));
 const planeOf = (m) => (m.module === 'ALL' ? '' : ` · ${planeName(m)}`);
@@ -71,6 +73,7 @@ function afterUpdate() {
     else healWatch();
   }
   render();
+  if (must && !must.later && !mustAuto) { mustAuto = true; mustRun(); }
 }
 
 function mustRow(m) {
