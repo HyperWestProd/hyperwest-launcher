@@ -288,7 +288,7 @@ function familyCard(f) {
   const ver = one ? (one.status === 'update' ? `${esc(one.installed_version)} → ${esc(one.version)}` : 'v' + esc(one.version)) : '';
   const cover = t ? `${photo(k, 0, '-m')}<div class="dots">${PAGES[k].shots.slice(0, CARD_SHOTS).map((_, i) => `<i class="${i ? '' : 'on'}"></i>`).join('')}</div>` : `<span class="noimg">${I[iconKey(f)]('#fff', 96)}</span>`;
   return `<div class="card" style="${tint(f)}" data-fam="${esc(f.id)}" data-key="${esc(k)}"><div class="cover">${cover}<div class="mods">${plates(ms)}</div></div>
-    <div class="in"><div class="top">${tile(f)}<div><button class="nm" data-fam="${esc(f.id)}">${esc(famName(f))}</button><div class="ds">${esc(f.desc)}</div></div></div>
+    <div class="in"><div class="top">${tile(f)}<div><button class="nm" data-fam="${esc(f.id)}">${esc(famName(f))}</button><div class="ds">${esc(f.desc)}</div>${icTag(modsOf(f.id))}</div></div>
     <div class="bot"><div class="row">${a.st}<span class="ver">${ver}</span></div>${a.btn}</div></div>${openG === f.id && ms.length > 1 ? cardPanel(f) : ''}</div>`;
 }
 
@@ -395,56 +395,75 @@ function modRow(m, showTitle) {
   else if (m.status === 'not_installed') actions = btn('install', 'p', 'b_install', I.dl('#1C0B00'));
   if (showTitle === 'side') return `<div class="mside"><div class="row">${plate(m)}${pill(m.status)}</div>${actions ? `<div class="acts">${actions}</div>` : ''}<div class="sb">${esc(sub)}</div></div>`;
   return `<div class="mrow ${dim ? 'dim' : ''}" style="${fam(m.family) ? tint(fam(m.family)) : ''}">${fam(m.family) ? tile(fam(m.family)) : ''}
-    <div><div class="n">${esc(showTitle || m.module === 'ALL' ? m.title : m.module_name)}</div><div class="sb">${esc(sub)}</div></div>
+    <div><div class="n">${esc(showTitle || m.module === 'ALL' ? m.title : m.module_name)}${showTitle ? icTag([m]) : ''}</div><div class="sb">${esc(sub)}</div></div>
     <div class="r">${pill(m.status)}${actions}</div></div>`;
 }
 
-// The full description that came with the mod: every line is a paragraph, lines in capitals are headings.
-function guideText(m, showTitle) {
-  if (!m.guide) return '';
-  const line = (x) => (/\p{Lu}{3}/u.test(x) && x === x.toUpperCase() ? `<h3>${esc(x)}</h3>` : `<p>${esc(x)}</p>`);
-  return `${showTitle ? `<h2>${esc(m.title)}</h2>` : ''}${m.guide.split('\n').filter((x) => x.trim()).map(line).join('')}`;
+// The full description that came with the mod: lines in capitals are headings, every part is a card of its own.
+// "• " starts a point, "1. " a step; a line about the integrity check is marked, people miss it.
+function guideCards(m) {
+  const parts = [{ h: '', rows: [] }];
+  (m.guide || '').split('\n').map((x) => x.trim()).filter(Boolean).forEach((x) => {
+    if (/\p{Lu}{3}/u.test(x) && x === x.toUpperCase()) return parts.push({ h: x, rows: [] });
+    const [, mark, text] = /^(•|\d+\.)?\s*(.*)$/u.exec(x), tag = !mark ? 'p' : mark === '•' ? 'ul' : 'ol', rows = parts[parts.length - 1].rows, last = rows[rows.length - 1];
+    if (last && last.tag === tag) last.items.push(text); else rows.push({ tag, items: [text] });
+  });
+  const li = (x) => `<li${/\bIC\b/.test(x) ? ' class="ic"' : ''}>${withKeys(x)}</li>`;
+  const row = ({ tag, items }) => (tag === 'p' ? items.map((x) => `<p>${withKeys(x)}</p>`).join('') : `<${tag}${tag === 'ol' ? ' class="steps"' : ''}>${items.map(li).join('')}</${tag}>`);
+  return parts.filter((x) => x.rows.length).map((x) => box(heading(x.h), x.rows.map(row).join(''))).join('');
 }
+const heading = (x) => (x[0] || '') + x.slice(1).toLowerCase().replace(/\b(cs|ps|dcs|gps|ic|fps)\b/g, (w) => w.toUpperCase()).replace(/\bipad\b/g, 'iPad');
+const box = (title, body) => `<section class="box">${title ? `<h3>${esc(title)}</h3>` : ''}${body}</section>`;
 
-function famTabs(f, ms) {
+function famTabs(f, m) {
   const t = info(f), out = [];
-  const guide = ms.map((m) => guideText(m, ms.length > 1)).join('');
-  const about = t ? `<div class="two"><div>${t.about.map((x) => `<p>${esc(x)}</p>`).join('')}</div><ul>${t.list.map(([a, b]) => `<li><b>${esc(a)}:</b> ${esc(b)}</li>`).join('')}</ul></div>` : '';
-  out.push(['tab_about', about + guide || `<p>${esc(f.desc)}</p>`]);
-  if (t && t.extra) t.extra.forEach((x) => out.push([x.tab, extraTab(x, ms[0])]));
-  if (t && t.tips) out.push(['tab_tips', `<ul class="tips">${t.tips.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>`]);
-  if (t && t.keys) {
-    const keys = (k) => (k.includes(': ') ? `<b>${esc(k)}</b>` : k.split('+').map((x) => `<kbd>${esc(x)}</kbd>`).join('<i>+</i>'));
-    out.push(['tab_keys', `<p>${esc(t.keysNote)}</p><div class="keys">${t.keys.map(([k, d]) => `<div><span>${keys(k)}</span><span>${esc(d)}</span></div>`).join('')}</div>`]);
-  }
-  const news = ms.filter((m) => m.changelog).map((m) => `${ms.length > 1 ? `<h3>${esc(m.title)}</h3>` : ''}<p>${esc(m.changelog)}</p>`).join('');
-  if (news) out.push(['tab_new', news]);
+  const key = (k) => (k.includes(': ') ? `<b>${esc(k)}</b>` : k.split('+').map((x) => `<kbd>${esc(x)}</kbd>`).join('<i>+</i>'));
+  const about = t ? t.about.map((x) => `<p>${esc(x)}</p>`).join('') : `<p>${esc(f.desc)}</p>`;
+  const can = t ? box(tr('mp_can'), `<dl class="can">${t.list.map(([a, b]) => `<div><dt>${esc(a)}</dt><dd>${esc(b)}</dd></div>`).join('')}</dl>`) : '';
+  const keys = t && t.keys ? box(tr('tab_keys'), `<div class="keys">${t.keys.map(([k, d]) => `<div><span>${key(k)}</span><span>${esc(d)}</span></div>`).join('')}</div><p class="sm">${esc(t.keysNote)}</p>`) : '';
+  out.push(['tab_about', `<div class="about">${about}</div><div class="boxes">${can}${keys}</div>`]);
+  const guide = guideCards(m);
+  if (guide) out.push(['tab_guide', `<div class="boxes">${guide}</div>`]);
+  if (t && t.extra) t.extra.forEach((x) => out.push([x.tab, box('', extraTab(x, m))]));
+  if (t && t.tips) out.push(['tab_tips', `<ul class="tips">${t.tips.map((x) => `<li class="box">${withKeys(x)}</li>`).join('')}</ul>`]);
+  if (m.changelog) out.push(['tab_new', box('', m.changelog.split('\n').filter((x) => x.trim()).map((x) => `<p>${esc(x)}</p>`).join(''))]);
   return out;
 }
 
 const BACK = { home: 'home', mods: 'all_mods', mymods: 'mymods', updates: 'updates' };
 
+// What a player must know before the flight. It stands above the tabs, so it is seen on every one of them.
+function notes(m, p) {
+  const note = (cls, icon, t, d) => `<div class="note ${cls}"><i>${icon}</i><span><b>${esc(t)}</b>${d ? `<small>${esc(d)}</small>` : ''}</span></div>`;
+  return (m.touches_dcs ? note('warn', '!', tr('ic_t'), tr('ic_d')) : note('good', tickIcon, tr('ic_ok_t')))
+    + (p && p.fc ? note('', 'i', 'Flaming Cliffs', FC[LANG] || FC.en) : '');
+}
+const icTag = (ms) => (ms.some((m) => m.touches_dcs) ? `<span class="ictag" title="${esc(tr('ic_d'))}">${esc(tr('ic_bad'))}</span>` : '');
+
+// The page of a mod: the text on the left is read by scrolling the whole page, the photos and the installation stay on the right.
+// key: the page of pages.js ('' = none for this aircraft), stage: what to show without photos, side: the panel under the photos
+function modPage(f, m, key, stage, side) {
+  const p = PAGES[key], fi = { ...f, key: key || 'none' }, t = info(fi) || info(f);
+  const tabs = famTabs(fi, m), tab = Math.min(view.tab, tabs.length - 1);
+  return `<div class="modpage" style="${tint(f)}"><div class="crumb"><a data-back>${I.left('#A3AEBF', 15)}${esc(tr(BACK[view.from]))}</a></div>
+    <div class="mcols"><div class="mleft">
+      <header class="ttl">${tile(f, '', 46)}<div><h1>${esc(famName(f))}</h1><p>${esc(t ? t.lead : f.desc)}</p></div></header>
+      <div class="notes">${notes(m, p)}</div>
+      <div class="tabbar"><div class="tabs" role="tablist">${tabs.map(([k], i) => `<button role="tab" aria-selected="${i === tab}" class="${i === tab ? 'on' : ''}" data-tab="${i}">${esc(tr(k))}</button>`).join('')}</div></div>
+      <div class="guide">${tabs[tab][1]}</div>
+      <div class="by">${esc(tr('info_author'))}: <b>${esc(m.author || 'HyperWest Mods')}</b></div></div>
+    <div class="mright"><div class="gal"><div class="shot"><button class="full" ${p ? `data-big aria-label="${esc(tr('b_big'))}"` : 'tabindex="-1"'}>${p ? slide1(key, view.shot) : stage}</button><span class="who">${plate(m)}</span>
+      ${p ? `<button class="ar l" data-step="-1" aria-label="${esc(tr('b_prev'))}">${I.left('#fff')}</button><button class="ar r" data-step="1" aria-label="${esc(tr('b_next'))}">${I.right('#fff')}</button><span class="cnt">${view.shot + 1} / ${slides(key).length}</span>` : ''}</div>
+      ${p ? `<div class="thumbs">${slides(key).map((x, i) => `<button class="${i === view.shot ? 'on' : ''}${x === 'video' ? ' tv' : ''}" data-shot="${i}" aria-label="${i + 1}"><img src="${slidePic(key, i, '-s')}" alt=""></button>`).join('')}</div>` : ''}</div>
+      ${side}</div></div></div>`;
+}
+
 function pageFamily(fid) {
   const f = fam(fid);
   if (!f) return pageHome();
-  if (modsOf(fid).length > 1 || modsOf(fid).some((m) => m.needs)) return pageMulti(f);
-  const ms = modsOf(fid), m0 = ms[0], p = PAGES[fid];
-  const touches = ms.some((m) => m.touches_dcs);
-  const kv = (k, v) => `<div class="kv">${esc(k)}<b>${v}</b></div>`;
-  const tabs = famTabs(f, ms), tab = Math.min(view.tab, tabs.length - 1);
-  const gallery = p ? `<div class="shot"><button class="full" data-big aria-label="${esc(tr('b_big'))}">${slide1(fid, view.shot)}</button>
-      <button class="ar l" data-step="-1" aria-label="${esc(tr('b_prev'))}">${I.left('#fff')}</button><button class="ar r" data-step="1" aria-label="${esc(tr('b_next'))}">${I.right('#fff')}</button><span class="cnt">${view.shot + 1} / ${slides(fid).length}</span></div>
-    <div class="thumbs">${slides(fid).map((x, i) => `<button class="${i === view.shot ? 'on' : ''}${x === 'video' ? ' tv' : ''}" data-shot="${i}" aria-label="${i + 1}"><img src="${slidePic(fid, i, '-s')}" alt=""></button>`).join('')}</div>`
-    : `<div class="shot noimg">${I[iconKey(f)]('#fff', 150)}</div>`;
-  return `<div class="modpage" style="${tint(f)}"><div class="crumb"><a data-back>${I.left('#A3AEBF', 15)}${esc(tr(BACK[view.from]))}</a></div>
-    <div class="mhead"><div class="gal">${gallery}</div>
-      <aside><div class="ttl">${tile(f, 'big', 50)}<h1${famName(f).length > 14 ? ' class="long"' : ''}>${esc(famName(f))}</h1></div><p class="lead">${esc(info(f) ? info(f).lead : f.desc)}</p>
-        ${ms.map((m) => modRow(m, 'side')).join('')}
-        <div class="facts">${kv(tr('info_author'), esc((m0 && m0.author) || 'HyperWest Mods'))}
-          ${kv(tr('info_online'), `<span style="color:${touches ? 'var(--warn)' : 'var(--ok)'}">${esc(touches ? tr('ic_bad') : tr('ic_ok'))}</span>`)}
-          ${p && p.fc ? `<div class="kv fc"><span>Flaming Cliffs</span><small>${esc(FC[LANG] || FC.en)}</small></div>` : ''}</div></aside></div>
-    <div class="tabs" role="tablist">${tabs.map(([k], i) => `<button role="tab" aria-selected="${i === tab}" class="${i === tab ? 'on' : ''}" data-tab="${i}">${esc(tr(k))}</button>`).join('')}</div>
-    <div class="guide" tabindex="0">${tabs[tab][1]}</div></div>`;
+  const ms = modsOf(fid);
+  if (ms.length > 1 || ms.some((m) => m.needs)) return pageMulti(f);
+  return modPage(f, ms[0], PAGES[fid] ? fid : '', `<div class="ph"><span class="noimg">${I[iconKey(f)]('#fff', 110)}</span></div>`, `<aside>${modRow(ms[0], 'side')}</aside>`);
 }
 
 function renderBig() {
@@ -633,7 +652,11 @@ document.addEventListener('click', (ev) => {
   const el = page.name === 'family' && ev.target.closest('[data-tab],[data-shot],[data-step],[data-big],[data-bigclose],[data-back]');
   if (!el) return;
   const d = el.dataset;
-  if (d.tab) { view.tab = Number(d.tab); render(); document.querySelector('.guide').scrollTop = 0; }
+  if (d.tab) { // the new text starts from its beginning, right under the tabs
+    view.tab = Number(d.tab); render();
+    const main = $('main'), head = main.querySelector('.notes').getBoundingClientRect().bottom - main.getBoundingClientRect().top + main.scrollTop;
+    main.scrollTop = Math.min(main.scrollTop, head);
+  }
   else if (d.shot) { const n = Number(d.shot); if (n !== view.shot) setShot(n, n > view.shot ? 1 : -1); }
   else if (d.step) stepShot(Number(d.step));
   else if ('back' in d) closeMod();
@@ -878,9 +901,7 @@ function render() {
   renderTop();
   renderSide();
   const p = page.name, main = $('main');
-  // a mod description scrolls inside its own box: keep the place when the same page is drawn again
-  const at = page.name + (page.id || ''), box = document.querySelector('.guide');
-  const same = render.at === at, top = box && same ? box.scrollTop : 0;
+  const at = page.name + (page.id || ''), same = render.at === at;
   const strip = document.querySelector('.thumbs'), left = strip && same ? strip.scrollLeft : 0;
   render.at = at;
   const fresh = put(main, pageHtml(), p === 'settings' || p === 'cleanup'); // these two have fields with their own state
@@ -888,7 +909,6 @@ function render() {
   main.classList.toggle('mod', p === 'family');
   if (!same) main.scrollTop = 0;
   if (fresh) {
-    if (top) main.querySelector('.guide').scrollTop = top;
     if (p === 'family') { const t = main.querySelector('.thumbs'); if (t && same) t.scrollLeft = left; showThumb(false); }
   }
   renderBg();
