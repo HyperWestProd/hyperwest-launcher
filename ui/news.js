@@ -58,11 +58,15 @@ const planeOf = (m) => (m.module === 'ALL' ? '' : ` · ${planeName(m)}`);
 
 // Called when the list of mods has changed. Says whether one of the windows is open.
 function afterUpdate() {
-  if (busy || gate || boot || wiz || fixer || ask) return;
+  if (busy || gate || boot || wiz || fixer || heal || hello || ask) return;
   const old = staleMods();
   if (!old.length) must = null;
   else if (!must && ov.env.dcs_found && !badSaved().length) must = { run: false, bad: [], later: false };
-  if (!(must && !must.later) && !news && newsReady() && ov.news_seen !== NEWS.id) news = { i: 0, p: 0 };
+  if (!(must && !must.later) && !news) {
+    if (ov.news_seen !== NEWS.id && ov.news_seen !== HELLO_ID && newsReady()) news = { i: 0, p: 0 };
+    else if (ov.news_seen !== HELLO_ID) hello = { i: 0 };
+    else healWatch();
+  }
   render();
 }
 
@@ -75,7 +79,7 @@ function mustRow(m) {
 function renderMust() {
   const ms = must.run ? must.ids.map(byId) : staleMods(), n = ms.length, bad = must.bad.length;
   return `<div class="clask"><div class="wbox must" role="dialog" aria-modal="true"><h2>${esc(tr(bad ? 'mu_bad_t' : 'mu_t'))}</h2>
-    <div class="d">${esc(tr(bad ? 'mu_bad_d' : 'mu_d'))}</div>${bad ? `<div class="pres ko">${crossIcon}<span>${esc([...new Set(must.bad)].join(' '))}${reportBtn()}</span></div>` : ''}
+    <div class="d">${esc(tr(bad ? 'mu_bad_d' : 'mu_d'))}</div>${bad ? `<div class="pres ko">${crossIcon}<span><span class="kot">${esc([...new Set(must.bad)].join(' '))}</span>${reportBtn()}</span></div>` : ''}
     <div class="mus">${ms.map(mustRow).join('')}</div>
     <div class="wnav"><small>${esc(tr(must.run ? 'pl_rest' : 'mu_keep'))}</small><span class="sp"></span>${bad && !must.run ? `<button class="btn" data-mustlater>${esc(tr('mu_later'))}</button>` : ''}
       <button class="btn p" data-mustgo ${must.run ? 'disabled' : ''}>${must.run ? spinner : I.upd('#1C0B00')}${esc(tr(must.run ? 'pl_busy' : bad ? 'b_retry' : 'mu_go', n))}</button></div></div></div>`;
@@ -104,6 +108,7 @@ async function mustRun() {
   if (key) { must = null; return keyThenRefresh(); }
   if (!staleMods().length) { must = null; toast(tr('mu_done')); }
   afterUpdate();
+  if (must && must.bad.length) healSoon();
 }
 
 // ------------------------------------------------------------ "What's new"
@@ -128,8 +133,7 @@ function newsPage(i) {
 
 function newsClose() {
   news = null;
-  ov.news_seen = NEWS.id;
-  call('news_seen', { id: NEWS.id }).catch((e) => console.error(e));
+  if (ov.news_seen !== HELLO_ID) { ov.news_seen = NEWS.id; call('news_seen', { id: NEWS.id }).catch((e) => console.error(e)); }
   render();
 }
 
@@ -146,12 +150,13 @@ document.addEventListener('click', (ev) => {
   if (d.npic) { news.p = Number(d.npic); return render(); }
   if (d.nmod) { newsClose(); return openMod(d.nmod, document.querySelector(`.mini[data-fam="${d.nmod}"]`)); }
   newsClose();
+  afterUpdate();
 });
 document.addEventListener('keydown', (ev) => {
   if (!winOpen()) return;
   ev.stopImmediatePropagation(); // the page under the window does not move
   if (!news || (must && !must.later)) return;
-  if (ev.key === 'Escape') newsClose();
+  if (ev.key === 'Escape') { newsClose(); afterUpdate(); }
   if (ev.key === 'ArrowRight' && news.i < newsN() - 1) newsPage(news.i + 1);
   if (ev.key === 'ArrowLeft' && news.i) newsPage(news.i - 1);
 }, true);

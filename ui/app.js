@@ -156,7 +156,7 @@ function failed(id, e, first) {
   fails.push({ id, text: String(e) });
   $('logCopy').hidden = false;
 }
-const reportBtn = () => (fails.length ? ` <button class="rep" data-report>${esc(tr('rep_copy'))}</button>` : '');
+const reportBtn = () => (fails.length ? `${healBtn()}<button class="rep" data-report>${esc(tr('rep_copy'))}</button>` : '');
 async function copyReport() {
   try {
     const text = await call('error_report', { ids: fails.map((f) => f.id), text: fails.map((f) => (fails.length > 1 ? `${f.id}: ${f.text}` : f.text)).join('\n') });
@@ -230,6 +230,7 @@ function renderSide() {
     nav('mymods', 'box', tr('mymods'), brokenN ? `<span class="b">${brokenN}</span>` : '') +
     nav('updates', 'upd', tr('updates'), updN ? `<span class="b" style="background:var(--acc)">${updN}</span>` : '') +
     nav('cleanup', 'broom', tr('cleanup')) +
+    `<button class="nav n-heal" data-heal="all" ${busy ? 'disabled' : ''}>${flask('tiny', 20)}${esc(tr('h_nav'))}</button>` +
     `<div class="sh">${esc(tr('mods'))}</div>` +
     ov.families.map((f) => `<button class="mini ${page.name === 'family' && page.id === f.id ? 'on' : ''}" style="${tint(f)}" data-fam="${esc(f.id)}">${tile(f, 'xs', 21)}${esc(shortName(f))}${sideCount(f)}</button>${sidePlanes(f)}`).join('') +
     `<div class="foot">${nav('settings', 'gear', tr('settings'))}Launcher ${esc(ov.launcher_version)}${lu && lu.available
@@ -811,7 +812,7 @@ function pageSettings() {
         <span class="hint ${lu && (lu.available || lu.error) ? 'bad' : 'ok'}" style="margin:0">${lu ? esc(lu.error ? lu.error : lu.available ? tr('lu_new', lu.latest) : tr('lu_actual')) : ''}</span>
         <span class="sp"></span>
         ${lu && lu.available ? `<button class="btn p" data-lupdate ${luBusy !== null ? 'disabled' : ''}>${luBusy !== null ? spinner + ' ' + luBusy + '%' : esc(tr('b_lu'))}</button>` : `<button class="btn" data-lcheck>${esc(tr('b_lcheck'))}</button>`}</div></div>
-      <div class="field" style="margin-top:12px"><label>${esc(tr('nw_t'))}</label><div class="in"><button class="btn" data-newsopen>${esc(tr('nw_show'))}</button></div></div>
+      <div class="field" style="margin-top:12px"><label>${esc(tr('nw_t'))}</label><div class="in"><button class="btn" data-newsopen>${esc(tr('nw_show'))}</button><button class="btn" data-hlopen>${esc(tr('hl_show'))}</button></div></div>
       ${statsLine()}
     </div>`;
 }
@@ -851,10 +852,12 @@ function overHtml() {
   if (boot) return renderBoot();
   if (wiz && wiz.first) return renderFirst();
   if (fixer) return renderFixer();
+  if (heal) return renderHeal();
   if (page.name === 'family' && view.big && PAGES[curKey()]) return renderBig();
   if (ask) return renderRemove();
   if (must && !must.later) return renderMust();
   if (news) return renderNews();
+  if (hello) return renderHello();
   return page.name === 'cleanup' && cl.ask ? renderAsk() : '';
 }
 
@@ -890,6 +893,7 @@ function render() {
     if (over) document.querySelector('.win').insertAdjacentHTML('beforeend', over);
     render.over = over;
   }
+  healPaint();
   syncVideo();
   const again = field && $(field.id);
   if (again && again !== document.activeElement) { again.focus(); again.setSelectionRange(field.a, field.b); }
@@ -1002,7 +1006,7 @@ async function start() {
   let ok = true;
   try { ok = await within(15000, call('key_ok')); } catch (e) { /* offline: installed mods and the saved catalog still work */ }
   if (!ok) await askKey();
-  if (first) { await firstSetup(); ov.news_seen = NEWS.id; call('news_seen', { id: NEWS.id }).catch((e) => console.error(e)); } // nothing is "new" for a new player
+  if (first) { await firstSetup(); ov.news_seen = HELLO_ID; call('news_seen', { id: HELLO_ID }).catch((e) => console.error(e)); } // nothing is "new" for a new player
   boot = null;
   render();
   if (!wiz) { checkUpdates(false); if (badSaved().length) askFix(); }
@@ -1032,12 +1036,12 @@ function demo(cmd, args) {
       ['litemap', 'map', 'ALL', 'LiteMap (PvE)', '0.45', '0.45', 4.1], ['mig29-nvg', 'nvg', 'MiG-29', 'ПНВ + солнцезащитные очки для МиГ-29А', '1.0', '1.0', 1],
       ['mig29-lights', 'lights', 'MiG-29', 'Новогодняя гирлянда для МиГ-29А', '0.6', '0.4', 2.7], ['su27-lights', 'lights', 'Su-27', 'Новогодняя гирлянда для Су-27', '0.4', '0.4', 3], ['su25-lights', 'lights', 'Su-25', 'Новогодняя гирлянда для Су-25', '0.1', '', 3], ['mig29fc-lights', 'lights', 'MiG-29FC', 'Новогодняя гирлянда для МиГ-29 ГС (А, Г, С)', '0.1', '', 3],
       ['shahed-238-ai', 'drone', 'ALL', 'Shahed-238 (дрон ИИ)', '0.9.8', '', 9]].map(([id, family, module, title, version, had, mb, need, min]) => {
-      const h = location.hash, now = h.includes('none') ? '' : h.includes('old') ? had : h.includes('full') ? version : { 'mig29-tablet': version, litemap: version }[id] || '', status = !now ? 'not_installed' : now === version ? 'installed' : 'update', web = family === 'ipad';
+      const h = location.hash, now = h.includes('none') ? '' : h.includes('old') ? had : h.includes('full') ? version : { 'mig29-tablet': version, litemap: version }[id] || '', status = h.includes('watch') && id === 'mig29-tablet' && !demoHeal.fixed ? 'broken' : !now ? 'not_installed' : now === version ? 'installed' : 'update', web = family === 'ipad';
       return { id, family, module, title, version, status, changelog: `v${version}: новая версия.`, stage: ['Su-27', 'Su-25', 'MiG-29FC'].includes(module) || need ? 'alpha' : '', module_name: { ALL: 'Любой модуль', 'MiG-29': 'МиГ-29А', 'MiG-29FC': 'МиГ-29 ГС (А, Г, С)', 'Su-27': 'Су-27 (Flaming Cliffs)', 'Su-25': 'Су-25 (Flaming Cliffs)' }[module], touches_dcs: module !== 'ALL', author: need ? 'HyperWest Mods, 3D: Currenthill' : '',
         needs: need ? { id: need, min } : null, web, web_ready: web && status === 'installed', can_purge: web && status === 'installed', guide: '', before: '', stale: !!now && h.includes('old'),
         installed_version: now, installed_dcs_version: '2.9.34.31370', package_dir: '', source_url: '', download_size: mb * 1048576 };
     }),
-    news_seen: location.hash.includes('seen') ? NEWS.id : '',
+    news_seen: location.hash.includes('seen') ? HELLO_ID : location.hash.includes('hello') ? NEWS.id : '',
     patch: { changed: false, from: '', to: '2.9.34.31370', broken: 0 },
   };
   if (!d.bad_paths) demoPaths.init(d);
@@ -1056,6 +1060,7 @@ function demo(cmd, args) {
       const r = { freed: sum((x) => x.id !== 'tracks'), binned: args.ids.includes('tracks') ? 9e8 : 0, skipped: 0, no_bin: false }; args.ids.forEach((x) => demo.cleaned.add(x)); return r; });
   }
   if (cmd === 'error_report') return Promise.resolve(`Launcher: ${d.launcher_version}\nMod: ${args.ids}\nError: ${args.text}`);
+  if (cmd.startsWith('heal_')) return demoHeal(cmd, args, d);
   if (cmd === 'run_action') return (async () => {
     const wait = (ms) => new Promise((r) => setTimeout(r, ms)), gone = args.action === 'uninstall', m = d.mods.find((x) => x.id === args.modId);
     if (!gone && !needOk(m)) throw tr('ch_first', m.needs.min); // the program itself refuses too, not only the button

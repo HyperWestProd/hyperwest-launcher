@@ -69,7 +69,7 @@ function planesHtml(f) {
   const extra = prog ? Object.keys(prog).map(byId).filter((m) => m.family !== f.id) : [];
   const label = busy ? tr('pl_busy') : !sel.length ? tr(free.length ? 'pl_tick' : 'pl_all_in')
     : sel.length === 1 ? tr(nw ? 'pl_in1' : 'pl_up1', planeName(sel[0])) : nw && redo ? tr('pl_mix', nw, redo) : tr(nw ? 'pl_in' : 'pl_up', sel.length);
-  const done = result && !busy ? `<div class="pres ${result.bad ? 'ko' : ''}">${result.bad ? crossIcon : tickIcon}<span>${esc(result.text)}${result.bad ? reportBtn() : ''}</span></div>` : '';
+  const done = result && !busy ? `<div class="pres ${result.bad ? 'ko' : ''}">${result.bad ? crossIcon : tickIcon}<span><span class="kot">${esc(result.text)}</span>${result.bad ? reportBtn() : ''}</span></div>` : '';
   const hint = busy ? tr('pl_rest') : sel.length ? (size ? tr('pl_size', mbText(size)) : '') : result ? '' : free.length ? tr('pl_hint') : '';
   return `<div class="ph2"><span>${esc(tr('pl_where'))}</span>${free.length > 1 && !busy ? `<button data-pickall>${esc(tr(sel.length === free.length ? 'pl_none' : 'pl_all'))}</button>` : ''}</div>
     <div class="plist">${extra.map((m) => chainRow(m, '', '', '')).join('')}${mine.map(planeRow).join('')}${rest.length ? `${mine.length ? `<div class="psep">${esc(tr('pl_later'))}</div>` : ''}${rest.map(planeRow).join('')}` : ''}</div>${ms.some((m) => m.needs) ? `<p class="why">${esc(tr('nd_why'))}</p>` : ''}${page.name === 'family' ? webButton(curMod()) : ''}
@@ -203,7 +203,7 @@ async function toggleList(fid) {
 }
 
 // ------------------------------------------------------------ work
-function onStage(id, s) { if (prog && prog[id] !== undefined) { prog[id] = s; drawList(); } }
+function onStage(id, s) { if (prog && prog[id] !== undefined) { prog[id] = s; if (heal) healStage(s); else drawList(); } }
 
 // One aircraft after another. A failure of one is taken back by the Rust side and does not stop the others.
 async function runPlanes(ids, action) {
@@ -231,7 +231,8 @@ async function runPlanes(ids, action) {
   if (page.name !== 'family' && page.name !== 'mods' && !bad.length) openG = '';
   if (text) { if ($('main').querySelector('.pfoot')) result = { text, bad: !!bad.length }; else toast(text, !!bad.length); }
   render();
-  if (key) keyThenRefresh();
+  if (key) return keyThenRefresh();
+  if (bad.length && action === 'install') healSoon();
 }
 
 function renderRemove() {

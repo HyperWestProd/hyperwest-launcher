@@ -39,18 +39,54 @@ pub fn hide_paths(s: &str) -> String {
 /// Puts *** in place of the Windows user: the folder after "Users" and every folder with that name.
 pub fn hide_user(s: &str, names: &[&str]) -> String {
     let names: Vec<String> = names.iter().map(|n| n.trim().to_lowercase()).filter(|n| !n.is_empty()).collect();
-    let line = |l: &str| {
+    let mut out = String::with_capacity(s.len());
+    for l in s.split_inclusive('\n') {
+        if !l.contains(['\\', '/']) {
+            out.push_str(l);
+            continue;
+        }
+        let (body, end) = l.split_at(l.trim_end_matches(['\r', '\n']).len());
         let mut after_users = false;
-        let parts: Vec<&str> = l.split('\\').collect();
-        let last = parts.len() - 1;
-        let out: Vec<&str> = parts.iter().enumerate().map(|(i, p)| {
-            let hide = i > 0 && (after_users || names.contains(&p.trim().to_lowercase()));
-            after_users = i < last && i > 0 && p.eq_ignore_ascii_case("users");
-            if hide { "***" } else { p }
-        }).collect();
-        out.join("\\")
-    };
-    s.split("\r\n").map(line).collect::<Vec<_>>().join("\r\n")
+        for (i, part) in body.split_inclusive(['\\', '/']).enumerate() {
+            let (name, sep) = part.split_at(part.trim_end_matches(['\\', '/']).len());
+            // "C:\\Users\\\\Ivan": an empty part is a doubled separator
+            let hide = i > 0 && !name.is_empty() && (after_users || names.contains(&name.trim().to_lowercase()));
+            out.push_str(if hide { "***" } else { name });
+            out.push_str(sep);
+            if !name.is_empty() {
+                after_users = i > 0 && !sep.is_empty() && name.eq_ignore_ascii_case("users");
+            }
+        }
+        out.push_str(end);
+    }
+    out
+}
+
+/// A log that leaves the PC: no Windows user, no network addresses, no mail, no pages the player has opened.
+pub fn scrub(s: &str, names: &[&str]) -> String {
+    let s = hide_user(s, names);
+    let mut out = String::with_capacity(s.len());
+    for w in s.split_inclusive(|c: char| c.is_whitespace() || matches!(c, '"' | '\'' | '(' | ')' | '[' | ']' | '<' | '>' | ',' | ';')) {
+        let (word, end) = w.char_indices().last().filter(|(_, c)| c.is_whitespace() || "\"'()[]<>,;".contains(*c)).map_or((w, ""), |(i, _)| w.split_at(i));
+        let low = word.to_lowercase();
+        if let Some(i) = low.find("http://").or_else(|| low.find("https://")).filter(|i| word.is_char_boundary(*i)) {
+            out.push_str(&word[..i]);
+            out.push_str("<link>");
+        } else if word.split_once('@').is_some_and(|(a, b)| !a.is_empty() && b.contains('.')) {
+            out.push_str("<mail>");
+        } else if let Some(ip) = address(word) {
+            out.push_str(&word.replace(&ip, "<ip>"));
+        } else {
+            out.push_str(word);
+        }
+        out.push_str(end);
+    }
+    out
+}
+
+/// "93.184.216.34:10308" has one; "2.9.34.31370" is a version of DCS.
+fn address(word: &str) -> Option<String> {
+    word.split(|c: char| !c.is_ascii_digit() && c != '.').find(|x| x.split('.').count() == 4 && x.parse::<std::net::Ipv4Addr>().is_ok()).map(String::from)
 }
 
 /// The line "ERROR: ..." of the installer (the last one), else the first thing PowerShell itself complained about.
@@ -87,6 +123,12 @@ mod tests {
     fn a_report_does_not_name_the_user() {
         let s = "Saved Games: C:\\Users\\Ivan P\\Saved Games\\DCS\r\nMods folder: D:\\ivan\\HyperWest Mods\r\nDCS folder: D:\\SteamLibrary\\DCSWorld";
         assert_eq!(hide_user(s, &["ivan", ""]), "Saved Games: C:\\Users\\***\\Saved Games\\DCS\r\nMods folder: D:\\***\\HyperWest Mods\r\nDCS folder: D:\\SteamLibrary\\DCSWorld");
+    }
+
+    #[test]
+    fn a_log_is_cleaned_before_it_leaves() {
+        let s = "2.9.34.31370 C:/Users/Ivan/x \\\\Users\\\\Ivan\\\\y ip=10.0.0.7:10308, (me@mail.com) url \"https://youtu.be/abc?x=1\"\r\nplain 1.2.3";
+        assert_eq!(scrub(s, &["ivan", ""]), "2.9.34.31370 C:/Users/***/x \\\\Users\\\\***\\\\y ip=<ip>:10308, (<mail>) url \"<link>\"\r\nplain 1.2.3");
     }
 
     #[test]

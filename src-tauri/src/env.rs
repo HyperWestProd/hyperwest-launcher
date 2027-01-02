@@ -185,14 +185,46 @@ pub fn dcs_version(dcs: &Path) -> (String, String) {
     (String::new(), edition.into())
 }
 
-pub fn dcs_running() -> bool {
-    for name in ["DCS.exe", "DCS_mt.exe"] {
-        let out = hidden(Command::new("tasklist").args(["/FI", &format!("IMAGENAME eq {name}"), "/NH"])).output();
-        if let Ok(o) = out {
-            if String::from_utf8_lossy(&o.stdout).to_lowercase().contains(&name.to_lowercase()) {
-                return true;
-            }
-        }
+/// Free bytes on the drive of this folder.
+#[cfg(windows)]
+pub fn free_space(p: &Path) -> Option<u64> {
+    use std::os::windows::ffi::OsStrExt;
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn GetDiskFreeSpaceExW(dir: *const u16, free: *mut u64, total: *mut u64, all_free: *mut u64) -> i32;
     }
-    false
+    let dir = p.ancestors().find(|a| a.is_dir())?;
+    let w: Vec<u16> = dir.as_os_str().encode_wide().chain([0]).collect();
+    let mut free = 0u64;
+    // SAFETY: a string with a zero at the end and a number that live until the call returns; the other two may be null
+    let ok = unsafe { GetDiskFreeSpaceExW(w.as_ptr(), &mut free, std::ptr::null_mut(), std::ptr::null_mut()) };
+    (ok != 0).then_some(free)
+}
+#[cfg(not(windows))]
+pub fn free_space(_: &Path) -> Option<u64> {
+    None
+}
+
+/// Ends a program by its name (only ones the player has agreed to).
+pub fn stop(name: &str) -> Result<(), String> {
+    if !running(name) {
+        return Ok(());
+    }
+    hidden(Command::new("taskkill").args(["/F", "/IM", name])).output().map_err(|e| e.to_string())?;
+    for _ in 0..20 {
+        if !running(name) {
+            return Ok(());
+        }
+        std::thread::sleep(std::time::Duration::from_millis(250));
+    }
+    Err(name.to_string())
+}
+
+pub fn dcs_running() -> bool {
+    ["DCS.exe", "DCS_mt.exe"].into_iter().any(running)
+}
+
+pub fn running(name: &str) -> bool {
+    let out = hidden(Command::new("tasklist").args(["/FI", &format!("IMAGENAME eq {name}"), "/NH"])).output();
+    out.is_ok_and(|o| String::from_utf8_lossy(&o.stdout).to_lowercase().contains(&name.to_lowercase()))
 }

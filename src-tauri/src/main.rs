@@ -4,6 +4,7 @@
 mod catalog;
 mod cleanup;
 mod env;
+mod heal;
 mod i18n;
 mod net;
 mod paths;
@@ -362,6 +363,7 @@ async fn stats() -> Result<serde_json::Value, String> {
 }
 
 fn log<R: Runtime>(app: &AppHandle<R>, mod_id: &str, line: &str) {
+    heal::journal(&format!("[{mod_id}] {line}"));
     let _ = app.emit("log", serde_json::json!({ "mod": mod_id, "line": line }));
 }
 
@@ -395,29 +397,12 @@ fn run_ps1(ctx: &Ctx, dir: &Path, script: &str, args: &[String], dcs_arg: &Optio
          try {{ {} ; exit $LASTEXITCODE }} catch {{ Write-Output (\"ERROR: \" + $_.Exception.Message); exit 1 }}",
         parts.join(" ")
     );
-    {}
-    let mut child = env::hidden(
-        Command::new("powershell.exe")
-            .args(["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", &command])
-            .current_dir(dir)
-            .stdin(Stdio::null())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped()),
-    )
-    .spawn()
-    .map_err(|e| t("no_ps", &[&e.to_string()]))?;
-    let out = child.stdout.take().unwrap();
-    let err = child.stderr.take().unwrap();
-    let lines = |r: Box<dyn std::io::Read + Send>| {
-        std::thread::spawn(move || BufReader::new(r).split(b'\n').map_while(Result::ok).map(|l| String::from_utf8_lossy(&l).trim_end().to_string()).collect::<Vec<_>>())
-    };
-    let (t1, t2) = (lines(Box::new(out)), lines(Box::new(err)));
-    let status = child.wait().map_err(|e| e.to_string())?;
-    let (out, err) = (t1.join().unwrap_or_default(), t2.join().unwrap_or_default());
-    if status.success() {
+    let (code, out, err) = powershell(&command, dir)?;
+    out.iter().chain(&err).filter(|l| !l.trim().is_empty()).for_each(|l| heal::journal(&format!("    {l}")));
+    if code == 0 {
         return Ok(());
     }
-    let code = status.code().unwrap_or(-1).to_string();
+    let code = code.to_string();
     Err(match reason::find(&out, &err) {
         Some(why) => t("script_failed", &[&code, &why]),
         None => t("script_silent", &[&code]),
@@ -878,6 +863,103 @@ async fn check_updates(app: AppHandle) -> Overview {
     build_overview_with(&app, err)
 }
 
+/// Exit code and everything the command has written.
+fn powershell(command: &str, dir: &Path) -> Result<(i32, Vec<String>, Vec<String>), String> {
+    let mut child = env::hidden(
+        Command::new("powershell.exe")
+            .args(["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", command])
+            .current_dir(dir)
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped()),
+    )
+    .spawn()
+    .map_err(|e| t("no_ps", &[&e.to_string()]))?;
+    let lines = |r: Box<dyn std::io::Read + Send>| {
+        std::thread::spawn(move || BufReader::new(r).split(b'\n').map_while(Result::ok).map(|l| String::from_utf8_lossy(&l).trim_end().to_string()).collect::<Vec<_>>())
+    };
+    let (t1, t2) = (lines(Box::new(child.stdout.take().unwrap())), lines(Box::new(child.stderr.take().unwrap())));
+    let status = child.wait().map_err(|e| e.to_string())?;
+    Ok((status.code().unwrap_or(-1), t1.join().unwrap_or_default(), t2.join().unwrap_or_default()))
+}
+
+/// Does an installer script run here at all, and can it write into these folders? Numbers of the folders it cannot write into.
+fn try_powershell(dirs: &[PathBuf]) -> Result<Vec<usize>, String> {
+    let (home, name) = (state::dir(), "probe.ps1");
+    let script = "param([string[]]$Dirs)\r\n$n = 0\r\nforeach ($d in $Dirs) {\r\n  if (Test-Path -LiteralPath $d) {\r\n    $f = Join-Path $d '.hw_probe.tmp'\r\n    try { [System.IO.File]::WriteAllText($f, 'x'); Remove-Item -LiteralPath $f -Force -ErrorAction Stop } catch { Write-Output \"NO $n\" }\r\n  }\r\n  $n++\r\n}\r\nWrite-Output \"MODE $($ExecutionContext.SessionState.LanguageMode)\"\r\n";
+    std::fs::write(home.join(name), script).map_err(|e| e.to_string())?;
+    let list = dirs.iter().map(|d| ps_quote(&d.to_string_lossy())).collect::<Vec<_>>().join(",");
+    let res = powershell(&format!("& {} -Dirs @({list})", ps_quote(&home.join(name).to_string_lossy())), &home);
+    let _ = std::fs::remove_file(home.join(name));
+    let (_, out, err) = res?;
+    if !out.iter().any(|l| l.trim() == "MODE FullLanguage") {
+        return Err(reason::find(&out, &err).unwrap_or_default());
+    }
+    Ok(out.iter().filter_map(|l| l.trim().strip_prefix("NO ")?.parse().ok()).collect())
+}
+
+// ------------------------------------------------------------------ healer
+
+fn look<T>(ids: &[String], f: impl FnOnce(&heal::Look) -> T) -> T {
+    let s = state::load_settings();
+    let (ctx, cat, st) = (ctx_from(&s), catalog::load(), state::load_state());
+    f(&heal::Look { ctx: &ctx, cat: &cat, st: &st, s: &s, ids })
+}
+
+/// One step of the healer's search.
+#[tauri::command]
+async fn heal_scan(step: String, ids: Vec<String>) -> Result<Vec<heal::Finding>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        look(&ids, |l| match step.as_str() {
+            "places" => l.places(),
+            "computer" => l.computer(),
+            "game" => l.game(),
+            "mods" => l.mods(),
+            "internet" => l.internet(),
+            "logs" => l.logs(),
+            _ => vec![],
+        })
+    })
+    .await
+    .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn heal_fix(app: AppHandle, id: String) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || with_busy(&app, || look(&[], |l| l.repair(&id)))).await.map_err(|e| e.to_string())?
+}
+
+/// Puts a mod in again, if need be from a fresh copy.
+#[tauri::command]
+async fn heal_mod(app: AppHandle, mod_id: String) -> Result<Overview, String> {
+    let a = app.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let m = catalog::load().mods.into_iter().find(|m| m.id == mod_id).ok_or_else(|| t("unknown_mod", &[]))?;
+        with_busy(&a, || {
+            look(&[], heal::tidy);
+            heal::deep_install(|| do_action(&a, &m, true, false, false), || do_action(&a, &m, false, false, true), || download(&a, &m).map(|_| ()))
+        })
+    })
+    .await
+    .map_err(|e| e.to_string())??;
+    Ok(build_overview(&app))
+}
+
+#[tauri::command]
+fn heal_open(what: String) -> Result<(), String> {
+    heal::open(&what, Path::new(&state::load_settings().dcs_path))
+}
+
+/// Everything for support in one zip, where the player wants it.
+#[tauri::command]
+async fn heal_report(path: String, text: String, ids: Vec<String>) -> Result<(), String> {
+    let to = PathBuf::from(&path);
+    if !to.is_absolute() || !to.extension().is_some_and(|x| x.eq_ignore_ascii_case("zip")) {
+        return Err("bad path".into());
+    }
+    tauri::async_runtime::spawn_blocking(move || look(&ids, |l| heal::report(l, &text, &to))).await.map_err(|e| e.to_string())?
+}
+
 #[tauri::command]
 async fn run_action(app: AppHandle, mod_id: String, action: String, purge: Option<bool>) -> Result<Overview, String> {
     let a2 = app.clone();
@@ -1044,6 +1126,11 @@ fn main() {
             cleanup_run,
             open_path,
             error_report,
+            heal_scan,
+            heal_fix,
+            heal_mod,
+            heal_open,
+            heal_report,
             open_browser,
             updater::launcher_update_info,
             updater::launcher_update_apply
@@ -1139,6 +1226,20 @@ mod tests {
         m.module = "ALL".into();
         assert_eq!(lost_game_file(&ctx, &cat, &m), None);
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn the_healer_tries_the_folders_of_this_pc() {
+        let d = std::env::temp_dir().join(format!("hw-probe-{}", std::process::id()));
+        std::fs::create_dir_all(d.join("a folder")).unwrap();
+        // a file in place of the probe: nothing can be written there
+        std::fs::create_dir_all(d.join("shut").join(".hw_probe.tmp")).unwrap();
+        assert_eq!(try_powershell(&[d.join("a folder"), d.join("not there"), d.join("shut")]).unwrap(), [2]);
+        assert!(!d.join("a folder").join(".hw_probe.tmp").exists());
+        assert!(env::free_space(&d).is_some_and(|b| b > 0));
+        assert!(!env::running("no-such-program.exe") && env::stop("no-such-program.exe").is_ok());
+        let _ = std::fs::remove_dir_all(&d);
     }
 
     /// The real PowerShell: the reason comes to the screen without folders.
