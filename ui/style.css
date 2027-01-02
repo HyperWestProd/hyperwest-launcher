@@ -281,7 +281,7 @@ button:focus-visible{outline:2px solid #fff;outline-offset:2px}
 @container (max-width:640px){.boxes{columns:1}.guide .tips,.guide .xtra{grid-template-columns:1fr}.tabs{flex-wrap:wrap;border-radius:26px}.tabs button{flex-basis:30%;height:38px;padding:0 6px;font-size:14px}}
 @container (min-width:760px){.guide{font-size:16px}}
 .keys span:first-child{flex:none;width:46%;max-width:190px;color:var(--txt)}
-.keys i{font-style:normal;color:var(--mut);margin:0 5px}
+.keys i{font-style:normal;color:var(--mut);margin:0 4px}.keys span:first-child:has(i){white-space:nowrap}.keys kbd{padding:0 8px}
 kbd{display:inline-grid;place-items:center;height:30px;min-width:32px;padding:0 10px;border-radius:9px;font:600 13px Inter,sans-serif;color:#2A1200;background:linear-gradient(160deg,#FFD36E,#FF9A3D 62%,#FF7A3D);border:1px solid rgba(255,214,140,.55);box-shadow:inset 0 1px 0 rgba(255,255,255,.45),0 2px 0 #8A3A10,0 6px 14px -8px rgba(255,138,61,.7)}
 .main.mod::-webkit-scrollbar{width:12px}.main.mod::-webkit-scrollbar-thumb{background:#3A4658;border-radius:8px;border:3px solid var(--bg)}.main.mod::-webkit-scrollbar-thumb:hover{background:#56657C}
 .lightbox{position:absolute;inset:0;z-index:8;display:grid;place-items:center;background:rgba(4,6,9,.94);cursor:zoom-out}
