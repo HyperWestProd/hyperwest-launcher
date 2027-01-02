@@ -251,7 +251,7 @@ function launcherBanner() {
 }
 
 function patchBanner() {
-  let out = mustBanner();
+  let out = mustBanner() || critBanner();
   if (ov.catalog_error) out += alertBox('info', I.upd('#60A5FA', 22), esc(tr('a_off_t')), esc(ov.catalog_error), `<button class="btn" data-check>${esc(tr('b_retry'))}</button>`);
   const needDcs = ov.mods.some((m) => m.touches_dcs && m.status !== 'locked');
   if (!ov.env.dcs_found && needDcs) out = alertBox('', I.warn('#F87171'), esc(tr('a_nodcs_t')), esc(tr('a_nodcs_d')), `<button class="btn p" data-go="settings">${esc(tr('b_settings'))}</button>`) + out;
@@ -815,7 +815,7 @@ function pageSettings() {
         <span class="hint ${lu && (lu.available || lu.error) ? 'bad' : 'ok'}" style="margin:0">${lu ? esc(lu.error ? lu.error : lu.available ? tr('lu_new', lu.latest) : tr('lu_actual')) : ''}</span>
         <span class="sp"></span>
         ${lu && lu.available ? `<button class="btn p" data-lupdate ${luBusy !== null ? 'disabled' : ''}>${luBusy !== null ? spinner + ' ' + luBusy + '%' : esc(tr('b_lu'))}</button>` : `<button class="btn" data-lcheck>${esc(tr('b_lcheck'))}</button>`}</div></div>
-      <div class="field" style="margin-top:12px"><label>${esc(tr('nw_t'))}</label><div class="in"><button class="btn" data-newsopen>${esc(tr('nw_show'))}</button><button class="btn" data-hlopen>${esc(tr('hl_show'))}</button></div></div>
+      <div class="field" style="margin-top:12px"><label>${esc(tr('nw_t'))}</label><div class="in"><button class="btn" data-critopen>${esc(tr('cr_show'))}</button><button class="btn" data-newsopen>${esc(tr('nw_show'))}</button><button class="btn" data-hlopen>${esc(tr('hl_show'))}</button></div></div>
       ${statsLine()}
     </div>`;
 }
@@ -859,6 +859,7 @@ function overHtml() {
   if (page.name === 'family' && view.big && PAGES[curKey()]) return renderBig();
   if (ask) return renderRemove();
   if (must && !must.later) return renderMust();
+  if (crit) return renderCrit();
   if (news) return renderNews();
   if (hello) return renderHello();
   return page.name === 'cleanup' && cl.ask ? renderAsk() : '';
@@ -1010,7 +1011,7 @@ async function start() {
   let ok = true;
   try { ok = await within(15000, call('key_ok')); } catch (e) { /* offline: installed mods and the saved catalog still work */ }
   if (!ok) await askKey();
-  if (first) { await firstSetup(); ov.news_seen = HELLO_ID; call('news_seen', { id: HELLO_ID }).catch((e) => console.error(e)); } // nothing is "new" for a new player
+  if (first) { await firstSetup(); saveSeen(HELLO_ID, true); } // nothing is "new" for a new player
   boot = null;
   render();
   if (!wiz) { checkUpdates(false); if (badSaved().length) askFix(); }
@@ -1034,18 +1035,18 @@ function demo(cmd, args) {
     mods_dir: 'D:\\Games\\HyperWest Mods', catalog_error: '', launcher_version: '0.3.28', repo_url: 'https://github.com/HyperWestProd/hyperwest-mods',
     families: [['ipad', 'iPad', 'ipad', 'Планшет в кабине: карта, браузер, точки для бомб'], ['jdam', 'JDAM-ER и HAMMER', 'jdam', 'Планирующие бомбы для четырёх самолётов, ставятся вместе с iPad'], ['nvg', 'ПНВ + солнцезащитные очки', 'nvg', 'Одни очки на день и на ночь'], ['map', 'Карта', 'map', 'Лёгкая карта вместо F10: монитор и VR, любой модуль'],
       ['lights', 'Гирлянда', 'fps', 'Новогодняя гирлянда на самолёт'], ['drone', 'Дроны', 'pylon', 'Shahed-238 под управлением ИИ для своих миссий']].map(([id, name, icon, desc]) => ({ id, name, icon, desc })),
-    // the address says what the player has now: #none (nothing), #old (the versions before the New Year update), #full (everything fresh); #seen: "What's new" is read already
+    // the address says what the player has now: #none (nothing), #old (the versions before the New Year update), #full (everything fresh), #bombs (only the bombs are old); #seen: every window is read already, #kira: all but the critical fix
     mods: [['mig29-tablet', 'ipad', 'MiG-29', 'iPad для МиГ-29А', '8.4', '7.5', 24], ['su27-tablet', 'ipad', 'Su-27', 'iPad для Су-27', '3.1', '2.3', 21], ['su25-tablet', 'ipad', 'Su-25', 'iPad для Су-25', '1.8', '', 21], ['mig29fc-tablet', 'ipad', 'MiG-29FC', 'iPad для МиГ-29 ГС (А, Г, С)', '1.5', '', 21],
-      ['mig29-jdam', 'jdam', 'MiG-29', 'JDAM-ER и HAMMER для МиГ-29А', '2.0', '1.0', 30, 'mig29-tablet', '7.8'], ['su27-jdam', 'jdam', 'Su-27', 'JDAM-ER и HAMMER для Су-27', '2.0', '', 30, 'su27-tablet', '2.7'], ['su25-jdam', 'jdam', 'Su-25', 'JDAM-ER и HAMMER для Су-25', '2.0', '', 30, 'su25-tablet', '1.4'], ['mig29fc-jdam', 'jdam', 'MiG-29FC', 'JDAM-ER и HAMMER для МиГ-29 ГС (А, Г, С)', '2.0', '', 30, 'mig29fc-tablet', '1.1'],
+      ['mig29-jdam', 'jdam', 'MiG-29', 'JDAM-ER и HAMMER для МиГ-29А', '2.1', '1.0', 30, 'mig29-tablet', '7.8'], ['su27-jdam', 'jdam', 'Su-27', 'JDAM-ER и HAMMER для Су-27', '2.1', '2.0', 30, 'su27-tablet', '2.7'], ['su25-jdam', 'jdam', 'Su-25', 'JDAM-ER и HAMMER для Су-25', '2.1', '2.0', 30, 'su25-tablet', '1.4'], ['mig29fc-jdam', 'jdam', 'MiG-29FC', 'JDAM-ER и HAMMER для МиГ-29 ГС (А, Г, С)', '2.1', '2.0', 30, 'mig29fc-tablet', '1.1'],
       ['litemap', 'map', 'ALL', 'LiteMap (PvE)', '0.45', '0.45', 4.1], ['mig29-nvg', 'nvg', 'MiG-29', 'ПНВ + солнцезащитные очки для МиГ-29А', '1.0', '1.0', 1],
       ['mig29-lights', 'lights', 'MiG-29', 'Новогодняя гирлянда для МиГ-29А', '0.6', '0.4', 2.7], ['su27-lights', 'lights', 'Su-27', 'Новогодняя гирлянда для Су-27', '0.4', '0.4', 3], ['su25-lights', 'lights', 'Su-25', 'Новогодняя гирлянда для Су-25', '0.1', '', 3], ['mig29fc-lights', 'lights', 'MiG-29FC', 'Новогодняя гирлянда для МиГ-29 ГС (А, Г, С)', '0.1', '', 3],
       ['shahed-238-ai', 'drone', 'ALL', 'Shahed-238 (дрон ИИ)', '0.9.8', '', 9]].map(([id, family, module, title, version, had, mb, need, min]) => {
-      const h = location.hash, now = h.includes('none') ? '' : h.includes('old') ? had : h.includes('full') ? version : { 'mig29-tablet': version, litemap: version }[id] || '', status = h.includes('watch') && id === 'mig29-tablet' && !demoHeal.fixed ? 'broken' : !now ? 'not_installed' : now === version ? 'installed' : 'update', web = family === 'ipad';
+      const h = location.hash, now = h.includes('none') ? '' : h.includes('bombs') ? (family === 'jdam' ? had : version) : h.includes('old') ? had : h.includes('full') ? version : { 'mig29-tablet': version, litemap: version }[id] || '', status = h.includes('watch') && id === 'mig29-tablet' && !demoHeal.fixed ? 'broken' : !now ? 'not_installed' : now === version ? 'installed' : 'update', web = family === 'ipad';
       return { id, family, module, title, version, status, changelog: `v${version}: новая версия.`, module_name: { ALL: 'Любой модуль', 'MiG-29': 'МиГ-29А', 'MiG-29FC': 'МиГ-29 ГС (А, Г, С)', 'Su-27': 'Су-27 (Flaming Cliffs)', 'Su-25': 'Су-25 (Flaming Cliffs)' }[module], touches_dcs: module !== 'ALL', author: need ? 'HyperWest Mods, 3D: Currenthill' : '',
         needs: need ? { id: need, min } : null, web, web_ready: web && status === 'installed', can_purge: web && status === 'installed', guide: '', before: '', stale: !!now && h.includes('old'),
         installed_version: now, installed_dcs_version: '2.9.34.31370', package_dir: '', source_url: '', download_size: mb * 1048576 };
     }),
-    news_seen: location.hash.includes('seen') ? HELLO_ID : location.hash.includes('hello') ? NEWS.id : '',
+    news_seen: location.hash.includes('seen') ? `${CRIT_ID}|${HELLO_ID}` : location.hash.includes('kira') ? HELLO_ID : location.hash.includes('hello') ? NEWS.id : '',
     patch: { changed: false, from: '', to: '2.9.34.31370', broken: 0 },
   };
   if (!d.bad_paths) demoPaths.init(d);

@@ -71,8 +71,7 @@ function helloPage(i) {
 
 function helloClose() {
   hello = null;
-  ov.news_seen = HELLO_ID;
-  call('news_seen', { id: HELLO_ID }).catch((e) => console.error(e));
+  saveSeen(HELLO_ID);
 }
 
 document.addEventListener('click', (ev) => {

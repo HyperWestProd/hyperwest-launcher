@@ -477,6 +477,12 @@ button.bx:hover i{border-color:#fff}.bx i.on{background:linear-gradient(135deg,#
 .ndots{display:flex;gap:2px}.ndots button{width:18px;height:24px;padding:0;border:0;background:none;display:grid;place-items:center}
 .ndots button::before{content:"";width:8px;height:8px;border-radius:9px;background:#3A4658}.ndots .on::before{width:16px;background:var(--acc)}
 
+.clask .crit{width:600px;max-height:calc(100% - 40px);overflow:auto;border:2px solid #F87171;box-shadow:0 0 0 6px rgba(248,113,113,.14),0 24px 70px rgba(0,0,0,.55)}
+.crh{display:flex;align-items:center;gap:18px}.crh i{display:grid;place-items:center;width:72px;height:72px;flex:none;border-radius:20px;background:#DC2626}.crh svg{width:42px;height:42px}
+.crh span{color:#FCA5A5;font-size:14px;font-weight:700}.clask .crit h2{margin:4px 0 0;font-size:22px;line-height:1.2;letter-spacing:-.02em}
+.crit p{margin-top:18px;color:#C6CEDA;font-size:15px;line-height:1.5}.crit ul{display:grid;gap:12px;margin:16px 0 0;padding:16px;border-radius:14px;background:var(--card2);list-style:none}
+.crit li{display:flex;gap:12px;color:#C6CEDA;font-size:14px;line-height:1.45}.crit li svg{flex:none;margin-top:2px}.crit li b{display:block;color:#fff}.crit .how{color:#fff}
+
 /* four aircraft fit into the list without scrolling */
 .modpage .plist:has(>.pl:nth-child(4)){gap:2px}.modpage .plist:has(>.pl:nth-child(4)) .pl{height:43px}.modpage .plist:has(>.pl:nth-child(4)) .bx{height:41px}
 .modpage .plist:has(>.pl:nth-child(4)) .pn small{margin-top:0;font-size:12px;line-height:1.25}
