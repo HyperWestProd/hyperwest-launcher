@@ -13,7 +13,7 @@ const HL = {
       ['Не вышло? Отправь отчёт', 'Кира соберёт один файл со всем, что нужно, и положит на рабочий стол. Пришли его нам, и мы разберёмся.'],
     ],
     hl_steps: ['Начать анализ', 'Вылечить всё', 'Проверяй в игре'],
-    hl_cols: [['good', 'Починила, можно летать'], ['you', 'Нужна твоя помощь'], ['bad', 'Не вышло, пришли отчёт'], ['odd', 'Поломок не нашла, есть советы']] },
+    hl_cols: [['good', 'Всё хорошо, можно летать'], ['you', 'Нужна твоя помощь'], ['bad', 'Не вышло, пришли отчёт'], ['odd', 'Поломок не нашла, есть советы']] },
   uk: { hl_show: 'Як лагодити моди з Кірою', hl_check: 'Перевірити мої моди', hl_done: 'Зрозуміло', hl_menu: 'Вилікувати моди',
     hl: [
       ['Знайомся, це Кіра', 'Тепер, якщо мод не ставиться або перестав працювати, вона сама знайде причину й полагодить. Розбиратися у файлах не треба.'],
@@ -23,7 +23,7 @@ const HL = {
       ['Не вийшло? Надішли звіт', 'Кіра збере один файл з усім потрібним і покладе на робочий стіл. Надішли його нам, і ми розберемося.'],
     ],
     hl_steps: ['Почати аналіз', 'Вилікувати все', 'Перевіряй у грі'],
-    hl_cols: [['good', 'Полагодила, можна літати'], ['you', 'Потрібна твоя допомога'], ['bad', 'Не вийшло, надішли звіт'], ['odd', 'Поломок не знайшла, є поради']] },
+    hl_cols: [['good', 'Усе добре, можна літати'], ['you', 'Потрібна твоя допомога'], ['bad', 'Не вийшло, надішли звіт'], ['odd', 'Поломок не знайшла, є поради']] },
   en: { hl_show: 'How to fix mods with Kira', hl_check: 'Check my mods', hl_done: 'Got it', hl_menu: 'Heal my mods',
     hl: [
       ['Meet Kira', 'If a mod does not install or stops working, she finds the cause and fixes it. You do not have to dig through files.'],
@@ -33,7 +33,7 @@ const HL = {
       ['No luck? Send a report', 'Kira packs everything into one file on your desktop. Send it to us and we will sort it out.'],
     ],
     hl_steps: ['Start the check', 'Heal everything', 'Try it in the game'],
-    hl_cols: [['good', 'Fixed, you can fly'], ['you', 'Your help is needed'], ['bad', 'No luck, send the report'], ['odd', 'Nothing broken, some advice']] },
+    hl_cols: [['good', 'All is well, you can fly'], ['you', 'Your help is needed'], ['bad', 'No luck, send the report'], ['odd', 'Nothing broken, some advice']] },
 };
 for (const l in HL) Object.assign(L[l], HL[l]);
 

@@ -64,7 +64,7 @@ pub fn hide_user(s: &str, names: &[&str]) -> String {
 
 /// A log that leaves the PC: no Windows user, no network addresses, no mail, no pages the player has opened.
 pub fn scrub(s: &str, names: &[&str]) -> String {
-    let s = hide_user(s, names);
+    let s = hide_account(&hide_user(s, names));
     let mut out = String::with_capacity(s.len());
     for w in s.split_inclusive(|c: char| c.is_whitespace() || matches!(c, '"' | '\'' | '(' | ')' | '[' | ']' | '<' | '>' | ',' | ';')) {
         let (word, end) = w.char_indices().last().filter(|(_, c)| c.is_whitespace() || "\"'()[]<>,;".contains(*c)).map_or((w, ""), |(i, _)| w.split_at(i));
@@ -80,6 +80,19 @@ pub fn scrub(s: &str, names: &[&str]) -> String {
             out.push_str(word);
         }
         out.push_str(end);
+    }
+    out
+}
+
+/// A crash log of DCS names the Windows account outside of any path: "UserName: 'Ivan'".
+fn hide_account(s: &str) -> String {
+    const KEY: &str = "UserName: '";
+    let mut parts = s.split(KEY);
+    let mut out = parts.next().unwrap_or_default().to_string();
+    for p in parts {
+        out.push_str(KEY);
+        out.push_str("***");
+        out.push_str(p.find(['\'', '\n']).map_or("", |i| &p[i..]));
     }
     out
 }
@@ -129,6 +142,7 @@ mod tests {
     fn a_log_is_cleaned_before_it_leaves() {
         let s = "2.9.34.31370 C:/Users/Ivan/x \\\\Users\\\\Ivan\\\\y ip=10.0.0.7:10308, (me@mail.com) url \"https://youtu.be/abc?x=1\"\r\nplain 1.2.3";
         assert_eq!(scrub(s, &["ivan", ""]), "2.9.34.31370 C:/Users/***/x \\\\Users\\\\***\\\\y ip=<ip>:10308, (<mail>) url \"<link>\"\r\nplain 1.2.3");
+        assert_eq!(scrub("symOptions: 532, UserName: 'Ivan P'\r\nOS", &[]), "symOptions: 532, UserName: '***'\r\nOS");
     }
 
     #[test]

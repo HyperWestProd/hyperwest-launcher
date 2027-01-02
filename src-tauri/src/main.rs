@@ -8,6 +8,7 @@ mod heal;
 mod i18n;
 mod net;
 mod paths;
+mod proof;
 mod reason;
 mod safe;
 mod state;
@@ -20,12 +21,30 @@ use sha2::{Digest, Sha256};
 use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Mutex;
 use tauri::{AppHandle, Emitter, Manager, Runtime};
 
 struct AppState {
     busy: Mutex<bool>,
     version_cache: Mutex<Option<(String, (String, String))>>,
+    /// titles of mods whose install was cut off and has been taken back, to be told once
+    recovered: Mutex<Vec<String>>,
+}
+
+/// Something on the disk of the player is being changed right now: the window does not close.
+static TOUCHING: AtomicUsize = AtomicUsize::new(0);
+struct Touch;
+impl Touch {
+    fn new() -> Touch {
+        TOUCHING.fetch_add(1, Ordering::SeqCst);
+        Touch
+    }
+}
+impl Drop for Touch {
+    fn drop(&mut self) {
+        TOUCHING.fetch_sub(1, Ordering::SeqCst);
+    }
 }
 
 /// Paths everything is resolved against.
@@ -112,6 +131,11 @@ fn works(ctx: &Ctx, m: &Mod) -> bool {
     !m.detect.ok.is_empty() && m.detect.ok.iter().all(|c| check_passes(ctx, m, c))
 }
 
+/// The checks pass, and none of the files the installer has put is gone since then (an antivirus, a repair of DCS).
+fn whole(ctx: &Ctx, st: &state::State, m: &Mod) -> bool {
+    works(ctx, m) && st.installed.get(&m.id).is_none_or(|r| proof::lost(ctx, m, &r.version).is_none())
+}
+
 /// The mod `l` points to works, its files pass the checks of `l`, and the version (when it is known) is not older than `l.min`.
 fn link_holds(ctx: &Ctx, cat: &Catalog, st: &state::State, l: &Link) -> bool {
     let Some(o) = cat.mods.iter().find(|m| m.id == l.id) else { return false };
@@ -152,8 +176,6 @@ struct ModView {
     title: String,
     version: String,
     touches_dcs: bool,
-    /// "alpha" = a test version
-    stage: String,
     /// installed | update | broken | not_installed | no_module | no_download | locked
     status: String,
     installed_version: String,
@@ -190,7 +212,7 @@ fn mod_view(ctx: &Ctx, cat: &Catalog, st: &state::State, m: &Mod) -> ModView {
         _ => true,
     };
     let rec = st.installed.get(&m.id);
-    let ok = works(ctx, m);
+    let ok = whole(ctx, st, m);
     let present = m.detect.present.iter().any(|p| ctx.resolve(p, m).exists());
     let pkg = ctx.mod_dir(m);
     let newer = rec.map(|r| !r.version.is_empty() && r.version != m.version).unwrap_or(false);
@@ -217,7 +239,6 @@ fn mod_view(ctx: &Ctx, cat: &Catalog, st: &state::State, m: &Mod) -> ModView {
         title: pick(&m.title_i18n, &m.title),
         version: m.version.clone(),
         touches_dcs: m.touches_dcs,
-        stage: m.stage.clone(),
         status: status.into(),
         installed_version: rec.map(|r| r.version.clone()).unwrap_or_default(),
         installed_dcs_version: rec.map(|r| r.dcs_version.clone()).unwrap_or_default(),
@@ -267,6 +288,8 @@ struct Overview {
     repo_url: String,
     /// id of the last "What's new" window the player has seen
     news_seen: String,
+    /// titles of mods whose install was cut off and has just been taken back
+    recovered: Vec<String>,
 }
 
 fn cached_version<R: Runtime>(app: &AppHandle<R>, dcs: &Path) -> (String, String) {
@@ -326,6 +349,7 @@ fn build_overview_with<R: Runtime>(app: &AppHandle<R>, catalog_error: String) ->
         launcher_version: app.package_info().version.to_string(),
         repo_url: String::new(),
         news_seen: st.news_seen.clone(),
+        recovered: std::mem::take(&mut *app.state::<AppState>().recovered.lock().unwrap()),
     }
 }
 
@@ -527,6 +551,8 @@ fn lost_game_file(ctx: &Ctx, cat: &Catalog, m: &Mod) -> Option<String> {
     Some(tail.join("/"))
 }
 
+const SETTLE: std::time::Duration = std::time::Duration::from_millis(if cfg!(test) { 150 } else { 2000 });
+
 /// `keep`: a mod that is taken off only to be put into another folder leaves the player's settings of it in place.
 fn do_action<R: Runtime>(app: &AppHandle<R>, m: &Mod, install: bool, purge: bool, keep: bool) -> Result<(), String> {
     let s = state::load_settings();
@@ -540,6 +566,10 @@ fn do_action<R: Runtime>(app: &AppHandle<R>, m: &Mod, install: bool, purge: bool
     if env::dcs_running() {
         return Err(t("dcs_running", &[]));
     }
+    if env::running("DCS_updater.exe") {
+        return Err(t("dcs_updating", &[]));
+    }
+    recover(app, true);
     if m.touches_dcs && !env::is_dcs_dir(&ctx.dcs) {
         return Err(t("no_dcs", &[]));
     }
@@ -559,6 +589,14 @@ fn do_action<R: Runtime>(app: &AppHandle<R>, m: &Mod, install: bool, purge: bool
         let steam = cached_version(app, &ctx.dcs).1 == "Steam" || ctx.dcs.to_string_lossy().to_lowercase().contains("steamapps");
         return Err(t(if steam { "game_file_steam" } else { "game_file" }, &[&file]));
     }
+    if install {
+        // three times the archive (it, its files, the copies) and some air
+        let need = m.download.as_ref().map_or(0, |d| d.size) * 3 + (300 << 20);
+        if let Some(p) = [s.mods_dir(), ctx.dcs.clone(), ctx.sg.clone()].iter().find(|p| env::free_space(p).is_some_and(|b| b < need)) {
+            let drive: String = p.to_string_lossy().chars().take(2).collect();
+            return Err(t("no_space", &[&drive, &need.div_ceil(1 << 30).to_string()]));
+        }
+    }
     let rec = state::load_state().installed.get(&m.id).cloned();
     let old_dir = rec.as_ref().map(|r| net::package_dir(&m.id, &r.version)).filter(|d| net::is_ready(d));
     log(app, &m.id, &if install { t("hdr_install", &[&title, &m.version]) } else { t("hdr_remove", &[&title]) });
@@ -570,13 +608,15 @@ fn do_action<R: Runtime>(app: &AppHandle<R>, m: &Mod, install: bool, purge: bool
         _ => get_package(app, m)?,
     };
 
+    let _touch = Touch::new();
     stage(app, m, "copy");
     let shared: Vec<PathBuf> = m.shared.iter().map(|p| ctx.resolve(p, m)).collect();
     shared.iter().for_each(|p| safe::unhold(p));
     let paths: Vec<PathBuf> = m.guarded().iter().map(|p| ctx.resolve(p, m)).collect();
-    let snap = safe::Snapshot::take(&s.mods_dir().join("snapshots").join(&m.id), &paths).map_err(|e| t("no_copy", &[&e]))?;
+    let snap = safe::Snapshot::take(&s.mods_dir().join("snapshots").join(&m.id), &paths, &dcs_mark(&ctx.dcs)).map_err(|e| t("no_copy", &[&e]))?;
     // without copies there is nothing to take back, so the neighbours are not checked either
     let healthy = if paths.is_empty() { vec![] } else { working_mods(&ctx, &cat, &m.id) };
+    let untouched: Vec<&Mod> = cat.mods.iter().filter(|o| o.id != m.id && now.installed.get(&o.id).is_some_and(|r| proof::lost(&ctx, o, &r.version).is_none())).collect();
 
     let changed = (|| {
         stage(app, m, if install { "install" } else { "remove" });
@@ -600,6 +640,14 @@ fn do_action<R: Runtime>(app: &AppHandle<R>, m: &Mod, install: bool, purge: bool
         stage(app, m, "check");
         if install && !m.detect.ok.iter().all(|c| check_passes_in(&ctx, m, c, &dir)) {
             return Err(t("check_failed", &[]));
+        }
+        if install {
+            proof::remember(&ctx, m, &dir);
+            // an antivirus needs a moment: what it takes right after the install is noticed before the player is told "done"
+            std::thread::sleep(SETTLE);
+            if let Some(f) = proof::lost(&ctx, m, &m.version).or_else(|| net::damaged(&dir)) {
+                return Err(t("file_gone", &[&f]));
+            }
         }
         let now = working_mods(&ctx, &cat, &m.id);
         match healthy.iter().find(|id| !now.contains(id)) {
@@ -625,6 +673,11 @@ fn do_action<R: Runtime>(app: &AppHandle<R>, m: &Mod, install: bool, purge: bool
             }
         });
     }
+    if !install {
+        proof::forget(&m.id);
+    }
+    // what this action took from a neighbour that still works was meant to go
+    untouched.iter().for_each(|o| proof::prune(&ctx, o));
     snap.forget();
     if !install {
         // the last mod that used the shared folder is gone
@@ -635,14 +688,12 @@ fn do_action<R: Runtime>(app: &AppHandle<R>, m: &Mod, install: bool, purge: bool
         }
     }
 
-    let mut st = state::load_state();
-    if install {
-        let (ver, _) = if env::is_dcs_dir(&ctx.dcs) { cached_version(app, &ctx.dcs) } else { (String::new(), String::new()) };
+    let (ver, _) = if install && env::is_dcs_dir(&ctx.dcs) { cached_version(app, &ctx.dcs) } else { (String::new(), String::new()) };
+    state::change(|st| if install {
         st.installed.insert(m.id.clone(), state::Installed { version: m.version.clone(), dcs_version: ver, at: state::now(), round: cat.reinstall });
     } else {
         st.installed.remove(&m.id);
-    }
-    state::save_state(&st)?;
+    })?;
     log(app, &m.id, &t("done", &[]));
     Ok(())
 }
@@ -679,7 +730,50 @@ fn with_busy<T, R: Runtime>(app: &AppHandle<R>, f: impl FnOnce() -> Result<T, St
         *b = true;
     }
     let _g = BusyGuard(&st.busy);
+    // a second window of the launcher works with the same files. Windows lets the lock go by itself if the launcher dies
+    let lock = std::fs::File::create(state::dir().join("busy.lock"));
+    if let Ok(Err(std::fs::TryLockError::WouldBlock)) = lock.as_ref().map(|f| f.try_lock()) {
+        return Err(t("busy_other", &[]));
+    }
+    recover(app, false);
     f()
+}
+
+/// The DCS these files belong to: another program file = another version of the game.
+fn dcs_mark(dcs: &Path) -> String {
+    ["bin", "bin-mt"]
+        .iter()
+        .filter_map(|b| std::fs::metadata(dcs.join(b).join("DCS.exe")).ok())
+        .map(|m| format!("{} {}", m.len(), m.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map_or(0, |d| d.as_secs())))
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
+/// Takes back installs that were cut off (a power failure, a closed launcher). `last`: something new is about to be installed,
+/// so copies that cannot be put back now are only kept: later they would undo the new install.
+fn recover<R: Runtime>(app: &AppHandle<R>, last: bool) {
+    let s = state::load_settings();
+    let dirs: Vec<PathBuf> = std::fs::read_dir(s.mods_dir().join("snapshots")).map(|r| r.flatten().map(|e| e.path()).filter(|p| p.is_dir() && p.extension().is_none_or(|x| x != "kept")).collect()).unwrap_or_default();
+    if dirs.is_empty() || env::dcs_running() {
+        return;
+    }
+    let (ctx, cat, _touch) = (ctx_from(&s), catalog::load(), Touch::new());
+    let mark = dcs_mark(&ctx.dcs);
+    for d in dirs {
+        let id = d.file_name().unwrap_or_default().to_string_lossy().to_string();
+        if let Some(m) = cat.mods.iter().find(|m| m.id == id) {
+            m.shared.iter().filter(|p| safe::path_ok(p)).for_each(|p| safe::unhold(&ctx.resolve(p, m)));
+        }
+        let back = safe::recover(&d, &mark);
+        if back != safe::Back::Nothing {
+            heal::journal(&format!("[{id}] cut off install: {back:?}"));
+        }
+        match back {
+            safe::Back::Done => app.state::<AppState>().recovered.lock().unwrap().push(title_of(&cat, &id)),
+            safe::Back::Failed(_) if last => safe::set_aside(&d),
+            _ => {}
+        }
+    }
 }
 
 // ------------------------------------------------------------------ setup
@@ -724,6 +818,7 @@ fn do_move<R: Runtime>(app: &AppHandle<R>, new: state::Settings, carry: bool) ->
     if paths::check(&new).any() {
         return Err(t("bad_paths", &[]));
     }
+    let _touch = Touch::new();
     let old = state::load_settings();
     let (from, to) = (ctx_from(&old), ctx_from(&new));
     let (dcs_moves, sg_moves) = (!paths::same(&from.dcs, &to.dcs), !paths::same(&from.sg, &to.sg));
@@ -741,6 +836,9 @@ fn do_move<R: Runtime>(app: &AppHandle<R>, new: state::Settings, carry: bool) ->
     todo.sort_by_key(turn);
     if !todo.is_empty() && env::dcs_running() {
         return Err(t("dcs_running", &[]));
+    }
+    if !todo.is_empty() && env::running("DCS_updater.exe") {
+        return Err(t("dcs_updating", &[]));
     }
     let mut steps: Vec<String> = Vec::new();
     if !paths::same(&old.mods_dir(), &new.mods_dir()) || !todo.is_empty() {
@@ -805,10 +903,8 @@ fn save_paths(new: &state::Settings) -> Result<(), String> {
         s.lang = old.lang.clone();
     }
     let (cat, ctx) = (catalog::load(), ctx_from(&s));
-    let mut st = state::load_state();
-    paths::switch(&mut st, &old, &s, |id| cat.mods.iter().any(|m| m.id == id && works(&ctx, m)));
     state::save_settings(&s)?;
-    state::save_state(&st)
+    state::change(|st| paths::switch(st, &old, &s, |id| cat.mods.iter().any(|m| m.id == id && works(&ctx, m))))
 }
 
 /// Creates "<folder>\HyperWest Mods".
@@ -847,13 +943,12 @@ fn set_lang(lang: String) -> Result<(), String> {
 /// The player closed the "What's new" window: it does not open by itself again.
 #[tauri::command]
 fn news_seen(id: String) -> Result<(), String> {
-    let mut st = state::load_state();
-    st.news_seen = id;
-    state::save_state(&st)
+    state::change(|st| st.news_seen = id)
 }
 
 #[tauri::command(async)] // reads many files: not on the thread of the window
 fn get_overview(app: AppHandle) -> Overview {
+    let _ = with_busy(&app, || Ok(())); // takes back what was cut off last time
     build_overview(&app)
 }
 
@@ -879,7 +974,19 @@ fn powershell(command: &str, dir: &Path) -> Result<(i32, Vec<String>, Vec<String
         std::thread::spawn(move || BufReader::new(r).split(b'\n').map_while(Result::ok).map(|l| String::from_utf8_lossy(&l).trim_end().to_string()).collect::<Vec<_>>())
     };
     let (t1, t2) = (lines(Box::new(child.stdout.take().unwrap())), lines(Box::new(child.stderr.take().unwrap())));
-    let status = child.wait().map_err(|e| e.to_string())?;
+    let since = std::time::Instant::now();
+    let status = loop {
+        if let Some(s) = child.try_wait().map_err(|e| e.to_string())? {
+            break s;
+        }
+        if since.elapsed().as_secs() > 15 * 60 {
+            let _ = env::hidden(Command::new("taskkill").args(["/F", "/T", "/PID", &child.id().to_string()])).output();
+            let _ = child.kill();
+            let _ = child.wait();
+            return Err(t("script_slow", &[]));
+        }
+        std::thread::sleep(std::time::Duration::from_millis(40));
+    };
     Ok((status.code().unwrap_or(-1), t1.join().unwrap_or_default(), t2.join().unwrap_or_default()))
 }
 
@@ -943,6 +1050,12 @@ async fn heal_mod(app: AppHandle, mod_id: String) -> Result<Overview, String> {
     .await
     .map_err(|e| e.to_string())??;
     Ok(build_overview(&app))
+}
+
+/// An error of the window itself: into the journal, so it is in the report.
+#[tauri::command]
+fn ui_error(text: String) {
+    heal::journal(&format!("[window] {}", text.chars().take(600).collect::<String>()));
 }
 
 #[tauri::command]
@@ -1103,10 +1216,19 @@ fn open_browser(mod_id: String) -> Result<(), String> {
 }
 
 fn main() {
+    std::panic::set_hook(Box::new(|e| heal::journal(&format!("[panic] {e}"))));
     updater::cleanup_old();
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
-        .manage(AppState { busy: Mutex::new(false), version_cache: Mutex::new(None) })
+        .manage(AppState { busy: Mutex::new(false), version_cache: Mutex::new(None), recovered: Mutex::new(vec![]) })
+        .on_window_event(|w, e| {
+            if let tauri::WindowEvent::CloseRequested { api, .. } = e {
+                if TOUCHING.load(Ordering::SeqCst) > 0 {
+                    api.prevent_close();
+                    let _ = w.emit("stay", ());
+                }
+            }
+        })
         .invoke_handler(tauri::generate_handler![
             key_ok,
             key_set,
@@ -1130,6 +1252,7 @@ fn main() {
             heal_fix,
             heal_mod,
             heal_open,
+            ui_error,
             heal_report,
             open_browser,
             updater::launcher_update_info,
@@ -1324,7 +1447,7 @@ mod tests {
         }
         state::save_state(&st).unwrap();
 
-        let app = tauri::test::mock_builder().manage(AppState { busy: Mutex::new(false), version_cache: Mutex::new(None) }).build(tauri::test::mock_context(tauri::test::noop_assets())).unwrap();
+        let app = tauri::test::mock_builder().manage(AppState { busy: Mutex::new(false), version_cache: Mutex::new(None), recovered: Mutex::new(vec![]) }).build(tauri::test::mock_context(tauri::test::noop_assets())).unwrap();
         let app = app.handle();
         let status = || build_overview(app).mods.iter().map(|m| m.status.clone()).collect::<Vec<_>>();
         assert_eq!(build_overview(app).bad_paths, paths::Bad { dcs_path: "", saved_games: "game", mods_base: "ingame" });
@@ -1353,6 +1476,57 @@ mod tests {
         let (failed, left) = do_move(app, set("sg3", "docs"), true).unwrap();
         assert_eq!((failed.len(), left.len()), (1, 0));
         assert_eq!(status()[1], "installed");
+
+        // an antivirus takes a file the checks of the mod know nothing about
+        do_move(app, set("sg", "docs"), false).unwrap();
+        let pack = "docs/HyperWest Mods/packages/two/1";
+        put(&format!("{pack}/files/b.dll"), "dll");
+        put(&format!("{pack}/.hw_files"), &serde_json::to_string(&std::collections::BTreeMap::from([("files/a.lua", net::sha(b"mod")), ("files/b.dll", net::sha(b"dll"))])).unwrap());
+        do_action(app, &cat.mods[1], true, false, false).unwrap();
+        assert_eq!(status()[1], "installed");
+        put("sg/Scripts/two/a.lua", "changed by the player");
+        assert_eq!(status()[1], "installed");
+        std::fs::remove_file(root.join("sg/Scripts/two/b.dll")).unwrap();
+        assert_eq!(status()[1], "broken");
+        do_action(app, &cat.mods[1], true, false, false).unwrap();
+        assert_eq!(status()[1], "installed");
+
+        // the antivirus takes it again, before the launcher has said "done": no "done" then, and all is as it was
+        let (dll, a) = (root.join("sg/Scripts/two/b.dll"), root.join("sg/Scripts/two/a.lua"));
+        std::fs::remove_file(&dll).unwrap();
+        let (d, stop) = (dll.clone(), std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)));
+        let (st, list) = (stop.clone(), state::dir().join("proofs/two.json"));
+        proof::forget("two"); // it is written again when the installer is done
+        let thief = std::thread::spawn(move || while !st.load(Ordering::SeqCst) {
+            if std::fs::metadata(&list).is_ok_and(|x| x.len() > 0) {
+                let _ = std::fs::remove_file(&d);
+            }
+        });
+        std::fs::write(&a, "mine").unwrap();
+        let told = do_action(app, &cat.mods[1], true, false, false).unwrap_err();
+        stop.store(true, Ordering::SeqCst);
+        thief.join().unwrap();
+        assert!(told.contains("b.dll"), "{told}");
+        assert!(!dll.exists() && std::fs::read_to_string(&a).unwrap() == "mine");
+        do_action(app, &cat.mods[1], true, false, false).unwrap();
+
+        // the power went off in the middle of an install: the next start puts the old files back and says so once
+        let dir = root.join("sg/Scripts/two");
+        let snap = state::load_settings().mods_dir().join("snapshots/two");
+        std::mem::forget(safe::Snapshot::take(&snap, &[dir.clone()], &dcs_mark(&root.join("game"))).unwrap());
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert_eq!(status()[1], "broken");
+        with_busy(app, || Ok(())).unwrap();
+        let ov = build_overview(app);
+        assert_eq!((ov.mods[1].status.as_str(), ov.recovered.len()), ("installed", 1));
+        assert!(!snap.exists() && build_overview(app).recovered.is_empty());
+
+        // another window of the launcher is at work
+        let other = std::fs::File::create(state::dir().join("busy.lock")).unwrap();
+        other.lock().unwrap();
+        assert!(with_busy(app, || Ok(())).is_err());
+        drop(other);
+        assert!(with_busy(app, || Ok(())).is_ok());
         let _ = std::fs::remove_dir_all(&root);
     }
 }

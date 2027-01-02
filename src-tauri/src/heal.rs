@@ -125,7 +125,7 @@ impl Look<'_> {
             if crate::lost_game_file(self.ctx, self.cat, m).is_some() {
                 continue;
             }
-            let (works, title) = (crate::works(self.ctx, m), crate::title_of(self.cat, &m.id));
+            let (works, title) = (crate::whole(self.ctx, self.st, m), crate::title_of(self.cat, &m.id));
             let rec = self.st.installed.get(&m.id);
             let pack = net::package_dir(&m.id, &m.version);
             let lost = Some(&pack).filter(|d| net::is_ready(d)).and_then(|d| net::damaged(d));
@@ -312,6 +312,9 @@ pub fn report(l: &Look, text: &str, to: &Path) -> Result<(), String> {
         for p in m.guarded() {
             let tail: Vec<&str> = p.split('\\').collect();
             r.push_str(&format!("  {}: {}\r\n", tail[tail.len().saturating_sub(2)..].join("/"), state_of(&l.ctx.resolve(&p, m))));
+        }
+        if let Some(f) = l.st.installed.get(&m.id).and_then(|x| crate::proof::lost(l.ctx, m, &x.version)) {
+            r.push_str(&format!("  gone since the install: {f}\r\n"));
         }
         for c in &m.detect.ok {
             r.push_str(&format!("  check {}: {}\r\n", c.file.rsplit('\\').next().unwrap_or(""), if crate::check_passes(l.ctx, m, c) { "ok" } else { "FAILED" }));

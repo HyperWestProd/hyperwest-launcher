@@ -203,12 +203,8 @@ button:focus-visible,.guide:focus-visible{outline:2px solid #fff;outline-offset:
 .cover .mods{position:absolute;left:14px;top:14px}
 .noimg{display:grid;place-items:center;width:100%;height:100%;background:linear-gradient(145deg,color-mix(in srgb,var(--c1) 62%,var(--card)),color-mix(in srgb,var(--c2) 34%,var(--card)))}
 .noimg{align-content:center;gap:16px}.shot.noimg{gap:28px}
-.alpha{display:inline-flex;align-items:center;height:24px;padding:0 10px;border-radius:999px;background:#E11D2E;color:#fff;font-size:11.5px;font-weight:800;letter-spacing:.06em;white-space:nowrap}
-.alpha.m{height:30px;padding:0 13px;font-size:12.5px}
-.alpha.l{height:36px;padding:0 20px;font-size:16px}.alpha.xl{height:56px;padding:0 32px;font-size:26px}
 .mc:not(:has(svg)){padding-left:12px}
-@media(max-height:760px){.shot.noimg{gap:14px}.shot.noimg svg{height:96px;width:auto}.alpha.xl{height:42px;padding:0 24px;font-size:19px}}
-.mrow .alpha{margin-left:10px;vertical-align:middle}
+@media(max-height:760px){.shot.noimg{gap:14px}.shot.noimg svg{height:96px;width:auto}}
 .card .in{padding:16px 18px 18px;display:flex;flex-direction:column;gap:16px;flex:1}
 .card .top{display:flex;gap:14px;align-items:center}
 .nm{display:block;border:0;background:none;padding:0;text-align:left;font-weight:700;font-size:18px;letter-spacing:-.01em}
@@ -373,7 +369,6 @@ button.bx:hover i{border-color:#fff}.bx i.on{background:linear-gradient(135deg,#
 .bx i.off{border-style:dashed;opacity:.4}
 .pn{flex:1;min-width:0;height:100%;border:0;background:none;text-align:left;padding:0 8px 0 0}
 .pn b{display:flex;align-items:center;gap:7px;font-size:14.5px;font-weight:600}.pn small{display:block;font-size:12.5px;color:#BCC6D4;margin-top:1px;white-space:nowrap}
-.pn em{font-style:normal;font-size:9.5px;font-weight:800;letter-spacing:.05em;padding:2px 6px;border-radius:99px;background:#E11D2E;color:#fff}
 .bx i.ko{border:0;border-radius:50%;background:rgba(248,113,113,.18);color:var(--bad)}.pb.ko i{background:var(--bad)}.pres.ko{color:#FECACA}.pres.ko svg{color:var(--bad)}
 .fx{display:flex;flex-wrap:wrap;gap:6px 26px;margin-top:18px;padding-top:12px;border-top:1px solid var(--line);font-size:13px;color:var(--mut)}.fx b{color:var(--txt);font-weight:600}.fx i{font-style:normal}
 .pl.upd small{color:var(--warn)}
